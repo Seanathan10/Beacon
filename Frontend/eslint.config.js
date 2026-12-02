@@ -6,7 +6,7 @@ import reactRefresh from "eslint-plugin-react-refresh";
 
 export default [
     {
-        ignores: ["dist"],
+        ignores: ["dist", "public/s.js"], // public/s.js is the vendored Plausible tracker, not our code
     },
 
     js.configs.recommended,
