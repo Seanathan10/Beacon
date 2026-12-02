@@ -8,6 +8,7 @@ import { BASE_API_URL } from '../../constants';
 import * as tripsApi from '@/services/trips';
 import mapboxgl from 'mapbox-gl';
 import { track } from '@/utils/analytics';
+import { useAuth } from '@/context/AuthContext';
 
 interface TransitOption {
     mode: 'flight' | 'train' | 'bus' | 'driving';
@@ -217,6 +218,7 @@ function renderFlightNumbers(flightNumber: string): React.ReactNode {
 
 
 export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideModeChange, mapRef, onFlightSelected, onHotelSelected, initialResult, isSharedView = false }: TripPlannerProps) {
+    const { isLoggedIn } = useAuth(); // /api/trip/ask needs a session, so anonymous shared-link viewers can't use the AI box
     const [startCity, setStartCity] = useState('');
     const [endCity, setEndCity] = useState('');
     const [itineraryType, setItineraryType] = useState('');
@@ -1303,6 +1305,7 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                         </div>
 
                         {/* AI Assistant */}
+                        {(!isSharedView || isLoggedIn) && (
                         <div className="ai-assistant-section">
                             <h3>🤖 Ask Our AI</h3>
                             <div className="ai-input-row">
@@ -1328,6 +1331,7 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                                 </div>
                             )}
                         </div>
+                        )}
 
                         {!isSharedView && (
                             <button className="trip-back-btn" onClick={() => setResult(null)}>

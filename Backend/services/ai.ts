@@ -268,25 +268,18 @@ Question: ${question}
 
 Provide a helpful, concise answer focused on sustainability and local experiences.`;
 
-    try {
-        const response = await getAiClient().models.generateContent({
-            model: GEMINI_MODEL,
-            contents: [
-                {
-                    role: "user",
-                    parts: [{ text: prompt }],
-                },
-            ],
-            config: {
-                tools: [{ googleSearch: {} }], // Enable Grounding for questions
-            },
-        });
-
-        if (response.text) {
-            return response.text;
+    // Grounded first; Search grounding has its own quota (429 on keys without it), so fall back to a plain answer.
+    for (const grounded of [true, false]) {
+        try {
+            const response = await getAiClient().models.generateContent({
+                model: GEMINI_MODEL,
+                contents: [{ role: "user", parts: [{ text: prompt }] }],
+                ...(grounded && { config: { tools: [{ googleSearch: {} }] } }),
+            });
+            if (response.text) return response.text;
+        } catch (err) {
+            console.warn(`Trip question ${grounded ? "grounded" : "ungrounded"} request failed:`, err);
         }
-    } catch (err) {
-        console.error("Trip question answering failed:", err);
     }
 
     return "I'm sorry, I couldn't generate an answer at this time. Please try again later.";
