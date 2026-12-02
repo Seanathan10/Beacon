@@ -73,7 +73,7 @@ backend uses relative imports. Modals are controlled by parent state. Routes liv
   production schema. Helpers in `tests/helpers/testApp.ts`: `createTestApp()`, `createTestUser()`
   (returns `{ token, userId, email }`), `createTestPin()`, `createTestComment()`, `createTestPost()`.
   Console output is suppressed unless `TEST_LOGS=1`. `trip.test.ts` mocks the external services.
-- Frontend: Vitest + Testing Library; only `AuthContext`, `lib/api` and the `NotFound` page are covered (8 tests).
+- Frontend: Vitest + Testing Library; only `AuthContext`, `lib/api`, `lib/trip` and the `NotFound` page are covered (13 tests).
 
 ```typescript
 import request from 'supertest';
