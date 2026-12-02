@@ -8,6 +8,26 @@ export type StoredTrip = {
     settings?: Partial<TripPlanResult>;
 };
 
+/**
+ * The `settings` blob sent on Save and Share. The selected option is reduced to the fields the backend reads
+ * (mode, carbonKg): the full option, polyline and all, already travels once in transitOptions.
+ */
+export function toTripSettings(result: TripPlanResult, selectedTransitIndex: number | null) {
+    const selected = selectedTransitIndex !== null ? result.transitOptions[selectedTransitIndex] : undefined;
+    return {
+        origin: result.origin,
+        destination: result.destination,
+        durationDays: result.durationDays,
+        transitOptions: result.transitOptions,
+        ecoHotels: result.ecoHotels,
+        localPins: result.localPins,
+        selectedTransit: selected && { mode: selected.mode, carbonKg: selected.carbonKg },
+        carbonStats: result.carbonStats,
+        originCoords: result.originCoords,
+        destCoords: result.destCoords,
+    };
+}
+
 /** Flatten a stored trip blob into a full TripPlanResult (settings hoisted, defaults applied). */
 export function toTripPlanResult(data: StoredTrip): TripPlanResult {
     return {

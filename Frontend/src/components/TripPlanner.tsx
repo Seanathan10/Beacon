@@ -9,6 +9,7 @@ import * as tripsApi from '@/services/trips';
 import mapboxgl from 'mapbox-gl';
 import { track } from '@/utils/analytics';
 import { useAuth } from '@/context/AuthContext';
+import { toTripSettings } from '@/lib/trip';
 
 interface TransitOption {
     mode: 'flight' | 'train' | 'bus' | 'driving';
@@ -499,18 +500,7 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
             const data = await tripsApi.shareTrip({
                 itinerary: result.itinerary,
                 itineraryType: result.itineraryType,
-                settings: {
-                    origin: result.origin,
-                    destination: result.destination,
-                    durationDays: result.durationDays,
-                    transitOptions: result.transitOptions,
-                    ecoHotels: result.ecoHotels,
-                    localPins: result.localPins,
-                    selectedTransit: selectedTransitIndex !== null ? result.transitOptions[selectedTransitIndex] : undefined,
-                    carbonStats: result.carbonStats,
-                    originCoords: result.originCoords,
-                    destCoords: result.destCoords,
-                },
+                settings: toTripSettings(result, selectedTransitIndex),
             });
 
             const url = `${window.location.origin}/shared/${data.id}`;
@@ -535,18 +525,7 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                 id: savedTripId ?? undefined,
                 itinerary: result.itinerary,
                 itineraryType: result.itineraryType,
-                settings: {
-                    origin: result.origin,
-                    destination: result.destination,
-                    durationDays: result.durationDays,
-                    transitOptions: result.transitOptions,
-                    ecoHotels: result.ecoHotels,
-                    localPins: result.localPins,
-                    selectedTransit: selectedTransitIndex !== null ? result.transitOptions[selectedTransitIndex] : undefined,
-                    carbonStats: result.carbonStats,
-                    originCoords: result.originCoords,
-                    destCoords: result.destCoords,
-                },
+                settings: toTripSettings(result, selectedTransitIndex),
             });
 
             setSavedTripId(data.id);
