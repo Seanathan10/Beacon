@@ -709,6 +709,7 @@ export default function DetailedPinModal({ selectedPoint, currentUserId: _curren
                                                                 {showReactionPicker === comment.id && (
                                                                     <div className="reaction-picker-popup">
                                                                         <EmojiReactionPicker
+                                                                            isOpen
                                                                             onEmojiSelect={(emoji) => handleAddReaction(comment.id, emoji)}
                                                                         />
                                                                     </div>
@@ -727,6 +728,7 @@ export default function DetailedPinModal({ selectedPoint, currentUserId: _curren
                                                                 {showReactionPicker === comment.id && (
                                                                     <div className="reaction-picker-popup">
                                                                         <EmojiReactionPicker
+                                                                            isOpen
                                                                             onEmojiSelect={(emoji) => handleAddReaction(comment.id, emoji)}
                                                                         />
                                                                     </div>
