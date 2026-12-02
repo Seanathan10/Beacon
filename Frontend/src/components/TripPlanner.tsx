@@ -1144,11 +1144,11 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                             <div className="carbon-stat-details">
                                 <div className="carbon-stat">
                                     <span className="label">Best Option</span>
-                                    <span className="value">🧳 {result.carbonStats.typicalTouristKg} kg</span>
+                                    <span className="value">{getModeIcon(result.carbonStats.bestOption.mode)} {result.carbonStats.bestOption.carbonKg} kg</span>
                                 </div>
                                 <div className="carbon-stat">
                                     <span className="label">Typical Tourist</span>
-                                    <span className="value">{getModeIcon(result.carbonStats.bestOption.mode)} {result.carbonStats.bestOption.carbonKg} kg</span>
+                                    <span className="value">🧳 {result.carbonStats.typicalTouristKg} kg</span>
                                 </div>
                                 <div className="carbon-stat">
                                     <span className="label">Offset Cost</span>
@@ -1160,7 +1160,7 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                         {/* Selected Flight - Display Only */}
                         {selectedTransitIndex !== null && result.transitOptions[selectedTransitIndex] && (
                             <div className="selected-flight-section">
-                                <h3>✈️ Your Flight</h3>
+                                <h3>{getModeIcon(result.transitOptions[selectedTransitIndex].mode)} Your Travel</h3>
                                 <div className="selected-flight-card">
                                     <div className="selected-flight-icon">{getModeIcon(result.transitOptions[selectedTransitIndex].mode)}</div>
                                     <div className="selected-flight-info">
