@@ -1,8 +1,8 @@
 # Beacon — Architecture Diagrams
 
 Mermaid diagrams describing the Beacon monorepo as it exists today (frontend service
-layer + backend repository layer both in place). Render on GitHub, in VS Code with the
-Mermaid extension, or at <https://mermaid.live>.
+layer + backend repository layer both in place), checked against the code on 2026-12-01.
+Render on GitHub, in VS Code with the Mermaid extension, or at <https://mermaid.live>.
 
 Contents:
 
@@ -33,12 +33,12 @@ graph TB
         Routes["18 route modules<br/>Backend/routes/*"]
         Repos["14 repositories<br/>Backend/repositories/*"]
         Services["Domain services<br/>ai · amadeus · googleRoutes<br/>hotelService · challenges · notifications"]
-        DB[("SQLite<br/>node:sqlite DatabaseSync<br/>beacon.db")]
+        DB[("SQLite<br/>node:sqlite DatabaseSync<br/>Backend/database/database.db")]
     end
 
     subgraph Ext["External APIs"]
-        Gemini["Gemini 2.0 Flash<br/>itineraries · trip Q and A"]
-        Amadeus["Amadeus<br/>flights · IATA lookup"]
+        Gemini["Gemini (GEMINI_MODEL env,<br/>default gemini-3.5-flash)<br/>itineraries · trip Q and A"]
+        Amadeus["Amadeus — test environment<br/>flights (IATA codes from a local table)"]
         GRoutes["Google Routes<br/>transit · driving"]
         GPlaces["Google Places<br/>eco-hotel search"]
         GGeo["Google Geocoding"]
@@ -52,8 +52,8 @@ graph TB
     User --> SPA
     SPA -- "Mapbox GL JS" --> Mapbox
     SPA -- "reverse geocode" --> LocationIQ
-    SPA -- "multipart image" --> Upload
-    Upload -- "put pins/{ts}-{name}" --> Blob
+    SPA -- "raw file body, ?filename=" --> Upload
+    Upload -- "put pins/{ts}-{name}<br/>no auth / type / size checks" --> Blob
     SPA -- "fetch /api/* · cookie auth" --> MW
     SPA -- "/metrics/* proxied" --> MW
 
@@ -110,7 +110,7 @@ graph TD
 
     subgraph State["Cross-cutting state"]
         Auth["src/context/AuthContext<br/>isLoggedIn · userEmail · userId"]
-        LS[("localStorage<br/>isLoggedIn · userEmail · userId<br/>beacon-pin-filters · beacon-theme<br/>beacon-pin-draft")]
+        LS[("localStorage<br/>isLoggedIn · userEmail · userId<br/>beacon-pin-filters · beacon-theme<br/>beacon-pin-draft · savedPins")]
         Theme["utils/theme.ts<br/>theme-changed CustomEvent"]
         Track["utils/analytics.ts<br/>window.plausible()"]
     end
@@ -135,8 +135,10 @@ graph TD
     class LS store
 ```
 
-> A handful of files (7) still call `fetch()` directly — SSE streaming, the upload
-> endpoint and a few legacy call sites — while 33 go through `services/*` → `lib/api.ts`.
+> Seven files in `src/` call `fetch()` directly: `lib/api.ts` (the client itself),
+> `TripPlanner` (SSE stream), `AuthContext` (logout), `NewPinModal` + `DetailedPinModal`
+> (`/api/upload`), `SearchBar` (Mapbox search) and `utils/geocoding.ts` (LocationIQ).
+> 16 files import `services/*`, which go through `lib/api.ts`.
 
 ---
 
@@ -154,24 +156,24 @@ flowchart TD
     Csrf --> Metrics{"path starts<br/>/metrics?"}
     Metrics -- yes --> Plaus["Plausible proxy<br/>bypasses OpenAPI validator"]
     Metrics -- no --> Val["express-openapi-validator<br/>validates against openapi.yml"]
-    Val --> RL{"rate-limit tier"}
+    Val --> Route{"per-route chain"}
 
-    RL -- "auth routes" --> RLa["10 req / 15 min per IP"]
-    RL -- "trip routes" --> RLt["20 req / min per user or IP"]
-    RL -- "write routes" --> RLw["120 req / min per user"]
-    RL -- "share routes" --> RLs["100 req / min per IP"]
+    Route -- "login / register" --> RLa["authRateLimit<br/>10 req / 15 min per IP"]
+    RLa --> Handler
+    Route -- "/api/trip/* (planning)" --> AuthT["auth.check"] --> RLt["tripRateLimit<br/>20 req / min per user"]
+    RLt --> Handler
+    Route -- "most mutating routes<br/>(incl. POST /api/trip/save)" --> AuthW["auth.check"] --> RLw["writeRateLimit<br/>120 req / min per user"]
+    RLw --> Handler
+    Route -- "/api/share/*" --> RLs["shareRateLimit<br/>100 req / min per IP"] --> AuthO["auth.optional"]
+    AuthO --> Handler
+    Route -- "other GETs" --> AuthG["auth.check / auth.optional<br/>(no limiter)"]
+    AuthG --> Handler
 
-    RLa --> AuthMw
-    RLt --> AuthMw
-    RLw --> AuthMw
-    RLs --> AuthMw
-
-    AuthMw["auth.check / auth.optional<br/>verify JWT from accessToken cookie<br/>or Authorization: Bearer<br/>→ req.user = { id }"]
-    AuthMw --> Handler["Route handler"]
+    Handler["Route handler<br/>(auth.* verify the JWT from the accessToken cookie<br/>or Authorization: Bearer → req.user = { id })"]
     Handler --> Err["Global error handler"]
     Err --> Res(["HTTP response"])
 
-    Store[("rateLimitStore<br/>Map&lt;key, {count, resetAt}&gt;<br/>cap 50k · sweep every 10 min")]
+    Store[("rateLimitStore<br/>Map&lt;key, {count, resetAt}&gt;<br/>cap 50k · sweep every 10 min<br/>IP = req.ip (no trust proxy set)")]
     RLa -.-> Store
     RLt -.-> Store
     RLw -.-> Store
@@ -203,7 +205,7 @@ graph LR
         s3["googleRoutes.ts — transit/drive"]
         s4["hotelService.ts — Places"]
         s5["challenges.ts — recordChallengeEvent"]
-        s6["notifications.ts — fan-out"]
+        s6["notifications.ts — createNotification"]
     end
 
     subgraph P["repositories/ — data access"]
@@ -394,7 +396,8 @@ erDiagram
     }
 ```
 
-All foreign keys are `ON DELETE CASCADE` except `bookmark.folderID`, which is `SET NULL`.
+Foreign keys are `ON DELETE CASCADE`, except `bookmark.folderID` (`SET NULL`) and
+`post_upvote.accountID` (no action).
 
 ---
 
@@ -420,15 +423,16 @@ sequenceDiagram
     Note over M: draft autosaved to localStorage<br/>beacon-pin-draft (400 ms debounce)
 
     opt image attached
-        M->>UP: POST multipart (≤ 4.5 MB, jpeg/png/gif/webp)
+        M->>UP: POST /api/upload?filename=… (raw file body)
+        Note over UP: Vercel function only — no auth, type or size checks,<br/>and not served under plain `pnpm dev`
         UP->>B: put pins/{timestamp}-{filename}
-        B-->>UP: blob URL
-        UP-->>M: { url }
+        B-->>UP: Blob object
+        UP-->>M: Blob JSON (client reads .url)
     end
 
     M->>API: POST /api/pins { lat, lng, title, address, description, tags, image }
-    API->>API: CSRF guard → OpenAPI validate → writeRateLimit → auth.check
-    API->>API: stripHtml(description), isValidUrl(image)
+    API->>API: CSRF guard → OpenAPI validate → auth.check → writeRateLimit
+    API->>API: stripHtml(title/address/description), isValidUrl(image)
     API->>Repo: insertPin(...)
     Repo->>DB: INSERT INTO pin
     DB-->>Repo: rowid
@@ -452,49 +456,48 @@ sequenceDiagram
     participant GR as Google Routes
     participant HS as Google Places
     participant PR as pinRepo
-    participant AI as Gemini 2.0 Flash
+    participant AI as Gemini (ai.ts)
 
     U->>TP: origin, destination, dates, party
     TP->>API: POST (text/event-stream, X-Accel-Buffering: no)
 
-    API-->>TP: data: {stage:"initializing"}
+    Note over API: Stages run one after another — each upstream call<br/>is capped at 15 s and falls back to an empty result
     API->>Geo: geocode origin + destination
     Geo-->>API: coords (Google → Nominatim fallback)
     API-->>TP: data: {stage:"geocoding"}
 
-    par fan-out
-        API->>AM: searchFlights (nonstop + connecting, top 10)
-        AM-->>API: flight options
-    and
-        API->>GR: searchTransit (train / bus)
-        GR-->>API: transit options
-    and
-        API->>GR: searchDriving
-        GR-->>API: driving route
-    and
-        API->>HS: searchEcoHotels (≤ 5)
-        HS-->>API: hotels
-    and
-        API->>PR: pins within ~50 km (limit 30)<br/>radiusDeg = radiusKm / 111
-        PR-->>API: community pins
-    end
+    API->>AM: searchFlights (nonstop + connecting, top 10)<br/>only if both cities are in the IATA table
+    AM-->>API: flight options
+    API-->>TP: data: {stage:"flights"}
+    API->>GR: searchTransit (train / bus)
+    GR-->>API: transit options
+    API-->>TP: data: {stage:"transit"}
+    API->>GR: searchDriving
+    GR-->>API: driving route
+    API-->>TP: data: {stage:"driving"}
+    API->>HS: searchEcoHotels (≤ 5)
+    HS-->>API: hotels
+    API-->>TP: data: {stage:"hotels"}
+    API->>PR: community pins in a ~50 km box (limit 30)<br/>lat ± km/111, lng widened by 1/cos(lat)
+    PR-->>API: community pins
+    API-->>TP: data: {stage:"pins"}
 
-    API-->>TP: data: {stage:"flights"} … {stage:"transit"} … {stage:"driving"} … {stage:"hotels"} … {stage:"pins"}
-    API-->>TP: data: {stage:"ready", options:{…}}
-    Note over API,TP: any failure emits {stage:"error"}
+    API-->>TP: data: {stage:"ready", data:{ transitOptions, ecoHotels, localPins, carbonStats, … }}
+    Note over API,TP: most stages send two frames, and any failure emits {stage:"error"}
 
-    TP->>TP: carbon comparison per mode<br/>utils/carbon.ts factors
     U->>TP: pick transit + hotel + community pins
 
-    TP->>AI: POST /api/trip/generate-itinerary
-    AI-->>TP: schema-validated JSON<br/>{ summary, days[], sustainabilityTips[], carbonOffsetSuggestions[] }
+    TP->>API: POST /api/trip/generate-itinerary<br/>{ destination, itineraryType, durationDays,<br/>selectedTransit, selectedHotel, localPins }
+    API->>AI: generateItinerary (schema-constrained JSON)
+    AI-->>API: { summary, days[], sustainabilityTips[], carbonOffsetSuggestions[] }
+    API-->>TP: { itinerary, selectedTransit, selectedHotel }
     TP->>TP: render (react-markdown + remark-gfm + rehype-sanitize)
 
     opt save / share
-        TP->>API: POST /api/trip/save → itinerary row (carbonKg, savedKg)
-        API->>API: recordChallengeEvent → challenge_progress
+        TP->>API: POST /api/trip/save → private draft in itinerary (isPublic = 0)
+        API->>API: new draft → recordChallengeEvent → challenge_progress
         TP->>API: POST /api/share → UUID
-        Note over TP: /shared/:uuid renders SharedItinerary<br/>immutable JSON snapshot
+        Note over TP: /shared/:uuid renders SharedItinerary<br/>immutable public JSON snapshot (isPublic = 1)
     end
 ```
 
@@ -536,12 +539,12 @@ graph TB
 
     subgraph Host["api.beaconapp.live — single Node instance"]
         Node["Express 5 + tsx<br/>GET /heartbeat → { status, timestamp }"]
-        File[("beacon.db — SQLite file<br/>migrations run on startup")]
+        File[("database/database.db — SQLite file<br/>migrations run on startup")]
         Mem["In-memory rate limiter<br/>resets on redeploy · assumes 1 instance"]
     end
 
     Env["Backend .env<br/>SECRET (required) · PORT · NODE_ENV<br/>GEMINI_API_KEY · AMADEUS_CLIENT_ID/SECRET<br/>GOOGLE_MAPS_API_KEY"]
-    EnvF["Frontend .env<br/>VITE_API_BASE · VITE_MAPBOX_ACCESS_TOKEN<br/>VITE_MAPBOX_SECRET_TOKEN · VITE_LOCATIONIQ_TOKEN"]
+    EnvF["Frontend env (Vercel / .env.local)<br/>VITE_API_BASE · VITE_MAPBOX_ACCESS_TOKEN<br/>VITE_LOCATIONIQ_TOKEN"]
 
     B --> Static
     Static --> Rewrite
@@ -555,7 +558,7 @@ graph TB
     EnvF -.-> Static
 
     Dev["Local dev<br/>pnpm dev → Vite :5173 + backend :3000<br/>Vite proxies /api → localhost:3000"]
-    Test["Jest + ts-jest<br/>24 test files · fresh :memory: DB per file<br/>TEST_LOGS=1 for console output"]
+    Test["Jest + ts-jest<br/>25 test files · :memory: DB, tables dropped + recreated before each test<br/>TEST_LOGS=1 for console output"]
 
     classDef store fill:#dbeafe,stroke:#2563eb,color:#000
     class Blob,File store

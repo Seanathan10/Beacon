@@ -311,7 +311,7 @@ describe('Request validation', () => {
         const response = await request(app)
           .post('/api/pins')
           .set('Authorization', `Bearer ${token}`)
-          .send(coords);
+          .send({ ...coords, title: 'Boundary' });
 
         expect(response.status).toBe(201);
       }

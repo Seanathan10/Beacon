@@ -34,18 +34,21 @@ export function findPublicById(id: string): { data: string; createdAt: string } 
     return db.query("SELECT data, createdAt FROM itinerary WHERE id = ? AND isPublic = 1", [id])[0];
 }
 
-/** Aggregate carbon totals across a user's trips that carry carbon data. */
+/**
+ * Aggregate carbon totals across a user's saved trips (drafts, isPublic = 0) that carry carbon data.
+ * Published share snapshots are copies of the same trip, so counting them would double count (or inflate on every share).
+ */
 export function getCarbonTotals(userID: number): { tripCount: number; totalCarbonKg: number; totalSavedKg: number } {
     return db.query(`
         SELECT COUNT(*) AS tripCount,
                COALESCE(SUM(carbonKg), 0) AS totalCarbonKg,
                COALESCE(SUM(savedKg), 0) AS totalSavedKg
         FROM itinerary
-        WHERE creatorID = ? AND carbonKg IS NOT NULL
+        WHERE creatorID = ? AND isPublic = 0 AND carbonKg IS NOT NULL
     `, [userID])[0];
 }
 
-/** Per-month carbon breakdown for a user's trips, oldest month first. */
+/** Per-month carbon breakdown for a user's saved trips (drafts only, see getCarbonTotals), oldest month first. */
 export function getCarbonByMonth(userID: number): { month: string; count: number; carbonKg: number; savedKg: number }[] {
     return db.query(`
         SELECT strftime('%Y-%m', createdAt) AS month,
@@ -53,7 +56,7 @@ export function getCarbonByMonth(userID: number): { month: string; count: number
                COALESCE(SUM(carbonKg), 0) AS carbonKg,
                COALESCE(SUM(savedKg), 0) AS savedKg
         FROM itinerary
-        WHERE creatorID = ? AND carbonKg IS NOT NULL
+        WHERE creatorID = ? AND isPublic = 0 AND carbonKg IS NOT NULL
         GROUP BY month
         ORDER BY month ASC
     `, [userID]);

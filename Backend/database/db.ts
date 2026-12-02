@@ -319,6 +319,30 @@ function runMigrations() {
             );
         `);
 
+        // Older databases built post_upvote with a surrogate id and no UNIQUE(postID, accountID): one user could
+        // upvote repeatedly and the "Already upvoted" 409 never fired. Rebuild with the real key, dropping duplicates.
+        const upvoteCols = db.prepare("PRAGMA table_info(post_upvote)").all() as { name: string; pk: number }[];
+        if (!upvoteCols.some((c) => c.name === 'postID' && c.pk > 0)) {
+            db.exec(`PRAGMA foreign_keys = OFF`);
+            try {
+                transaction(() => db.exec(`
+                    CREATE TABLE post_upvote_new (
+                        postID INTEGER,
+                        accountID INTEGER,
+                        PRIMARY KEY (postID, accountID),
+                        FOREIGN KEY (postID) REFERENCES post(id) ON DELETE CASCADE,
+                        FOREIGN KEY (accountID) REFERENCES account(id)
+                    );
+                    INSERT OR IGNORE INTO post_upvote_new SELECT DISTINCT postID, accountID FROM post_upvote;
+                    DROP TABLE post_upvote;
+                    ALTER TABLE post_upvote_new RENAME TO post_upvote;
+                `));
+            } finally {
+                db.exec(`PRAGMA foreign_keys = ON`);
+            }
+            console.log("Migrated: rebuilt post_upvote with PRIMARY KEY (postID, accountID), duplicates removed");
+        }
+
         db.exec(`
             CREATE TABLE IF NOT EXISTS itinerary (
                 id TEXT PRIMARY KEY,
@@ -396,6 +420,14 @@ function runMigrations() {
                 FOREIGN KEY (accountID) REFERENCES account(id) ON DELETE CASCADE
             );
         `);
+
+        // Older comment_reaction tables lack createdAt, which addReaction inserts, so every reaction 500ed.
+        const reactionCols = db.prepare("PRAGMA table_info(comment_reaction)").all() as { name: string }[];
+        if (!reactionCols.some((c) => c.name === 'createdAt')) {
+            db.exec(`ALTER TABLE comment_reaction ADD COLUMN createdAt DATETIME`);
+            db.exec(`UPDATE comment_reaction SET createdAt = CURRENT_TIMESTAMP`);
+            console.log("Migrated: added comment_reaction.createdAt");
+        }
 
         db.exec(`
             CREATE TABLE IF NOT EXISTS notification (

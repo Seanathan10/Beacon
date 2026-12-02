@@ -418,11 +418,14 @@ export default function DetailedPinModal({ selectedPoint, currentUserId: _curren
         <div className={`detailed-modal-overlay ${isClosing ? 'is-closing' : ''}`} onClick={handleClose}>
             <div
                 className={`detailed-modal ${isClosing ? 'is-closing' : ''}`}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="detailed-modal-title"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="detailed-modal-header">
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                        <h2>{isEditing ? "Edit Pin" : selectedPoint.title}</h2>
+                        <h2 id="detailed-modal-title">{isEditing ? "Edit Pin" : selectedPoint.title}</h2>
                         <p style={{ margin: 0, color: "var(--color-text-secondary)" }}>{selectedPoint.address}</p>
                     </div>
                     <div className="detailed-modal-header-actions">
@@ -588,6 +591,7 @@ export default function DetailedPinModal({ selectedPoint, currentUserId: _curren
                                         <textarea
                                             className="comment-input"
                                             placeholder="Add a comment..."
+                                            aria-label="Add a comment"
                                             value={newComment}
                                             onChange={(e) => setNewComment(e.target.value)}
                                             rows={1}
@@ -602,6 +606,7 @@ export default function DetailedPinModal({ selectedPoint, currentUserId: _curren
                                         />
                                         <button
                                             className="comment-submit-btn"
+                                            aria-label="Post comment"
                                             disabled={!newComment.trim() || isSubmittingComment}
                                             onClick={handleSubmitComment}
                                         >
@@ -709,6 +714,7 @@ export default function DetailedPinModal({ selectedPoint, currentUserId: _curren
                                                                 {showReactionPicker === comment.id && (
                                                                     <div className="reaction-picker-popup">
                                                                         <EmojiReactionPicker
+                                                                            isOpen
                                                                             onEmojiSelect={(emoji) => handleAddReaction(comment.id, emoji)}
                                                                         />
                                                                     </div>
@@ -727,6 +733,7 @@ export default function DetailedPinModal({ selectedPoint, currentUserId: _curren
                                                                 {showReactionPicker === comment.id && (
                                                                     <div className="reaction-picker-popup">
                                                                         <EmojiReactionPicker
+                                                                            isOpen
                                                                             onEmojiSelect={(emoji) => handleAddReaction(comment.id, emoji)}
                                                                         />
                                                                     </div>

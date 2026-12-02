@@ -1,68 +1,32 @@
-# Playwright MCP Server Configuration
+# Playwright MCP server
 
-This project is configured with a **Playwright Model Context Protocol (MCP) server** to extend GitHub Copilot CLI capabilities with browser automation features.
+The repo configures a **Playwright MCP server** so an AI coding agent can drive a real browser against the
+running app (navigate, click, type, take screenshots, read the console / network). It is an *agent tool*;
+the repository contains no Playwright test files, and CI does not run browser tests.
 
-## What This Enables
+## Config files
 
-With Playwright MCP configured, Copilot CLI (me) can now:
+| File | Used by | Server |
+|------|---------|--------|
+| `.mcp.json` (repo root) | Claude Code and other MCP clients that read `.mcp.json` | `npx -y @playwright/mcp@latest` |
+| `.github/copilot-mcp-config.json` | GitHub Copilot | `npx -y @playwright/mcp@latest` |
 
-- **E2E Testing** — Automatically write and run end-to-end tests for the frontend
-- **Visual Testing** — Capture screenshots and validate visual regressions
-- **Browser Automation** — Navigate pages, interact with elements, validate UI state
-- **Data Scraping** — Extract and validate frontend-rendered data
-- **Accessibility Testing** — Validate ARIA attributes, keyboard navigation, screen reader compatibility
-- **Performance Testing** — Measure page load times, DOM interaction performance
-- **Cross-browser Testing** — Test on Chromium, Firefox, and WebKit
+Both run Microsoft's `@playwright/mcp` package with its defaults. (Until 2026-12-01 the Copilot file named
+`@modelcontextprotocol/server-playwright`, which does not exist on npm, so that config could not start; it
+also set a `BROWSER=chromium` env var that `@playwright/mcp` does not read. The browser is chosen with
+`--browser` / `PLAYWRIGHT_MCP_BROWSER`, whose documented values are `chrome`, `firefox`, `webkit`, `msedge`.)
 
-## Configuration Details
+`playwright` is also a devDependency of the root and `Frontend` packages, but nothing in the repo imports it.
 
-**Config File:** `.github/copilot-mcp-config.json`
+## Using it
 
-The configuration specifies:
-- **Server:** `@modelcontextprotocol/server-playwright` (auto-installed via npx)
-- **Browser:** Chromium (default; can change to `firefox` or `webkit`)
-- **Auto-install:** Uses `npx -y` to automatically download and run the latest version
+1. Start the app: `pnpm dev` (frontend `http://localhost:5173`, backend `:3000`). On a fresh clone build the
+   database first — see the root `README.md`.
+2. Ask the agent to open `http://localhost:5173` and exercise a flow, e.g. register, drop a pin, open the
+   trip planner. Seeded accounts in `data.sql` can't log in, so the agent has to register a new one.
+3. The server is fetched with `npx` on first use and drives a browser on your machine, so page data stays
+   local. You need a browser it can launch; pick one with `--browser` if the default doesn't work.
 
-## Usage Examples
+Image upload (`/api/upload`) is a Vercel function and will not work against `pnpm dev`.
 
-Once configured, Copilot CLI can help with tasks like:
-
-```
-"Write an E2E test that verifies the map loads and renders pins correctly"
-"Take a screenshot of the login page and validate the layout"
-"Automate a user journey: login → create a pin → add a comment → verify it appears"
-"Check if all buttons are keyboard accessible"
-"Measure how long it takes for the heatmap to render with 500 pins"
-```
-
-## Activation
-
-The Playwright MCP server activates automatically when you launch Copilot CLI in this repository. No additional setup is required.
-
-If you want to verify it's working, you can run:
-```bash
-copilot
-/mcp
-```
-
-This will show you all configured MCP servers, including Playwright.
-
-## Browser Defaults
-
-- **Default:** Chromium (fastest, most compatible)
-- **Optional:** Firefox, WebKit for cross-browser testing
-- **Headless:** Default is headless mode (no visible browser window)
-
-## Limitations
-
-- Playwright runs in a sandbox on your machine; data stays local
-- Browser automation is slower than API testing, so use it for UI-specific validations
-- Some enterprise/restricted sites may block automation
-
-## Future Enhancements
-
-This configuration can be extended to:
-- Add pytest/jest integration for automated test generation
-- Incorporate visual regression testing with baseline snapshots
-- Run tests as part of CI/CD workflows
-- Validate different screen sizes and devices
+To verify a client sees the server, use that client's MCP listing command (for Copilot CLI: `/mcp`).

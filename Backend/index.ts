@@ -118,7 +118,9 @@ const allowedOrigins = new Set<string>([
     "https://ch2026.vercel.app",
     "https://www.beaconapp.live",
     "https://beaconapp.live",
-    "https://api.beaconapp.live"
+    "https://api.beaconapp.live",
+    // Extra dev origins, comma-separated (e.g. Vite on 5174 when 5173 is taken).
+    ...(process.env.CORS_EXTRA_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean) ?? []),
 ]);
 
 app.use(

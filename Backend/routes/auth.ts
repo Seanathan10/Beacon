@@ -68,6 +68,10 @@ export function clearTokenDenylistForTesting() {
     tokenDenylist.clear();
 }
 
+export function tokenDenylistSizeForTesting() {
+    return tokenDenylist.size;
+}
+
 export interface User {
     id: number;
     username: string;
@@ -177,11 +181,16 @@ export function optional(req: Request, _res: Response, next: NextFunction) {
 export function logout(req: Request, res: Response) {
     // Denylist the presented token until its natural expiry so it cannot be
     // replayed (e.g. via the Authorization header) after logout.
+    // Logout is unauthenticated, so only denylist a token that actually verifies: otherwise anyone could
+    // fill the map with forged or garbage strings. An invalid or expired token is unusable anyway.
     const token = extractToken(req);
     if (token) {
-        const decoded = jwt.decode(token) as { exp?: number } | null;
-        const expMs = decoded?.exp ? decoded.exp * 1000 : Date.now() + COOKIE_OPTIONS.maxAge;
-        tokenDenylist.set(token, expMs);
+        try {
+            const { exp } = jwt.verify(token, process.env.SECRET as string) as { exp?: number };
+            tokenDenylist.set(token, exp ? exp * 1000 : Date.now() + COOKIE_OPTIONS.maxAge);
+        } catch {
+            // not a valid session token; nothing to revoke
+        }
     }
     res.clearCookie("accessToken", { ...COOKIE_OPTIONS, maxAge: 0 });
     res.status(200).json({ message: "Logged out" });

@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import "./styles/FilterPanel.css";
 
-const TAGS = ["New", "Local", "Trendy", "Eatery", "Hot", "Scenic"];
+// The first six are what users pick in NewPinModal; the rest are the tags on the imported seed pins (most of the map).
+const TAGS = ["New", "Local", "Trendy", "Eatery", "Hot", "Scenic", "Hidden Gem", "Tourist Attraction", "Food & Drink", "Protected Area"];
 
 export interface PinFilters {
     tags: string[];

@@ -4,6 +4,7 @@ import "./index.css";
 import { initializeTheme } from "./utils/theme";
 
 import Landing from "./pages/Landing";
+import NotFound from "./pages/NotFound";
 import { RouteBoundary } from "./components/RouteBoundary";
 import { AuthProvider } from "./context/AuthContext";
 
@@ -124,6 +125,10 @@ const router = createBrowserRouter([
 				<SustainabilityPage />
 			</RouteBoundary>
 		),
+	},
+	{
+		path: "*",
+		element: <NotFound />,
 	},
 ]);
 

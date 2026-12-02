@@ -1,9 +1,25 @@
 # Beacon — Architecture Remediation Plan
 
-> **Companion to** [`ARCHITECTURE.md`](./ARCHITECTURE.md) (current state + SoC assessment).
+> **Companion to** [`ARCHITECTURE.md`](./ARCHITECTURE.md) (a pre-refactor snapshot, 2026-07-02).
 > **Goal:** describe the recommended industry-standard **end-state**, then a **pragmatic, phased path** to reach it without a rewrite.
+> **Status:** see [Status](#status) below — the plan text after it is the original (2026-07-02) plan and has *not* been updated.
 >
 > **Core problem to solve** (from the SoC assessment): domain logic and data access are fused into controllers on the backend and into components on the frontend. Everything below is in service of pulling those concerns apart along clean seams.
+
+---
+
+## Status
+
+Checked against the code on 2026-12-01 (the refactor commits landed 2026-07-03).
+
+| Phase | Status | What is true now |
+|:--:|:--:|---|
+| **P0** Safety net | ✅ mostly | `strict: true` in both tsconfigs; ESLint + typecheck scripts in both packages; the `*.css.bak` / DB `.bak` files are gone. Left over: `Login.tsx` / `Registration.tsx` (unrouted dead code), `Backend/process_sql.py` and other one-off scripts, `Frontend/src/components/styles/NewPostModal.css` (no component uses it). |
+| **P1** BE repositories | ✅ done | 14 repos in `Backend/repositories/`; no `db.query` / raw SQL in `routes/` or `services/`. The shared ownership helper is `utils/ownership.ts` → `isOwner()` (not `findOwned`). |
+| **P2** BE services + DTOs | 🟡 partial | `services/` still only holds external-API clients plus `challenges` / `notifications`. Controllers still hand-validate (`MAX_*_LENGTH`, `isValidUrl`, …) on top of `openapi.yml`; no DTO types are generated from the spec. `index.ts` is still the 293-line composition root with the rate limiter inline. `routes/trip.ts` (1080 lines) was not decomposed. |
+| **P3** FE api client + auth | ✅ mostly | `lib/api.ts` (client + `ApiError`), 13 `services/*` modules, `AuthContext`. Still bare `fetch` in 7 files: the client itself, the SSE stream in `TripPlanner`, third-party / Vercel calls (`/api/upload` ×2, Mapbox search, LocationIQ) and the logout call in `AuthContext` (see `architecture.md`). `AuthModal.tsx` still writes the `isLoggedIn` / `userEmail` / `userId` localStorage keys itself instead of going through the context. No central 401 handling. |
+| **P4** FE query + decompose | ❌ not started | No TanStack Query (not a dependency). God components unchanged: `Home` 1435, `TripPlanner` 1342, `DetailedPinModal` 849, `NewPinModal` 591 lines. |
+| **P5** Data (optional) | ❌ not started | Still unversioned startup `ALTER TABLE` migrations on SQLite; in-memory rate limiter (single instance); no Postgres, no Redis. |
 
 ---
 

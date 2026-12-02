@@ -8,6 +8,8 @@ import { BASE_API_URL } from '../../constants';
 import * as tripsApi from '@/services/trips';
 import mapboxgl from 'mapbox-gl';
 import { track } from '@/utils/analytics';
+import { useAuth } from '@/context/AuthContext';
+import { askFailureMessage, toTripSettings } from '@/lib/trip';
 
 interface TransitOption {
     mode: 'flight' | 'train' | 'bus' | 'driving';
@@ -217,6 +219,7 @@ function renderFlightNumbers(flightNumber: string): React.ReactNode {
 
 
 export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideModeChange, mapRef, onFlightSelected, onHotelSelected, initialResult, isSharedView = false }: TripPlannerProps) {
+    const { isLoggedIn } = useAuth(); // /api/trip/ask needs a session, so anonymous shared-link viewers can't use the AI box
     const [startCity, setStartCity] = useState('');
     const [endCity, setEndCity] = useState('');
     const [itineraryType, setItineraryType] = useState('');
@@ -476,13 +479,14 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
         try {
             const data = await tripsApi.askQuestion<{ answer: string }>({
                 question: aiQuestion,
-                origin: startCity,
-                destination: endCity,
-                itineraryType,
+                // Prefer the loaded trip: form state is empty when opened from a shared link or My Trips.
+                origin: result?.origin || startCity,
+                destination: result?.destination || endCity,
+                itineraryType: result?.itineraryType || itineraryType,
             });
             setAiAnswer(data.answer);
-        } catch {
-            setAiAnswer('Sorry, I could not get an answer at this time.');
+        } catch (err) {
+            setAiAnswer(askFailureMessage(err));
         } finally {
             setIsAskingAI(false);
         }
@@ -496,17 +500,7 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
             const data = await tripsApi.shareTrip({
                 itinerary: result.itinerary,
                 itineraryType: result.itineraryType,
-                settings: {
-                    origin: result.origin,
-                    destination: result.destination,
-                    durationDays: result.durationDays,
-                    transitOptions: result.transitOptions,
-                    ecoHotels: result.ecoHotels,
-                    localPins: result.localPins,
-                    carbonStats: result.carbonStats,
-                    originCoords: result.originCoords,
-                    destCoords: result.destCoords,
-                },
+                settings: toTripSettings(result, selectedTransitIndex),
             });
 
             const url = `${window.location.origin}/shared/${data.id}`;
@@ -531,17 +525,7 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                 id: savedTripId ?? undefined,
                 itinerary: result.itinerary,
                 itineraryType: result.itineraryType,
-                settings: {
-                    origin: result.origin,
-                    destination: result.destination,
-                    durationDays: result.durationDays,
-                    transitOptions: result.transitOptions,
-                    ecoHotels: result.ecoHotels,
-                    localPins: result.localPins,
-                    carbonStats: result.carbonStats,
-                    originCoords: result.originCoords,
-                    destCoords: result.destCoords,
-                },
+                settings: toTripSettings(result, selectedTransitIndex),
             });
 
             setSavedTripId(data.id);
@@ -831,6 +815,9 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                                                         </span>
                                                     )}
                                                     <span className="transit-duration">{formatDuration(option.duration)}</span>
+                                                    {option.provider === 'Estimated' && (
+                                                        <span className="transit-stops" title="No live schedule data for this route; estimated from distance">Estimated</span>
+                                                    )}
                                                     <div className="transit-price-row">
                                                         {option.price && <span className="transit-price">{option.price}</span>}
                                                     </div>
@@ -1139,11 +1126,11 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                             <div className="carbon-stat-details">
                                 <div className="carbon-stat">
                                     <span className="label">Best Option</span>
-                                    <span className="value">🧳 {result.carbonStats.typicalTouristKg} kg</span>
+                                    <span className="value">{getModeIcon(result.carbonStats.bestOption.mode)} {result.carbonStats.bestOption.carbonKg} kg</span>
                                 </div>
                                 <div className="carbon-stat">
                                     <span className="label">Typical Tourist</span>
-                                    <span className="value">{getModeIcon(result.carbonStats.bestOption.mode)} {result.carbonStats.bestOption.carbonKg} kg</span>
+                                    <span className="value">🧳 {result.carbonStats.typicalTouristKg} kg</span>
                                 </div>
                                 <div className="carbon-stat">
                                     <span className="label">Offset Cost</span>
@@ -1155,7 +1142,7 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                         {/* Selected Flight - Display Only */}
                         {selectedTransitIndex !== null && result.transitOptions[selectedTransitIndex] && (
                             <div className="selected-flight-section">
-                                <h3>✈️ Your Flight</h3>
+                                <h3>{getModeIcon(result.transitOptions[selectedTransitIndex].mode)} Your Travel</h3>
                                 <div className="selected-flight-card">
                                     <div className="selected-flight-icon">{getModeIcon(result.transitOptions[selectedTransitIndex].mode)}</div>
                                     <div className="selected-flight-info">
@@ -1303,6 +1290,7 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                         </div>
 
                         {/* AI Assistant */}
+                        {(!isSharedView || isLoggedIn) && (
                         <div className="ai-assistant-section">
                             <h3>🤖 Ask Our AI</h3>
                             <div className="ai-input-row">
@@ -1328,6 +1316,7 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                                 </div>
                             )}
                         </div>
+                        )}
 
                         {!isSharedView && (
                             <button className="trip-back-btn" onClick={() => setResult(null)}>

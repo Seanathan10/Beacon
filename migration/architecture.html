@@ -222,6 +222,13 @@
     <circle cx="100" cy="26" r="7" fill="#8fe0e6"/>
   </svg>
   <div class="wrap">
+    <div style="background:#f6ecd8;color:#5c3f0a;border:1px solid #b9812a;border-radius:6px;padding:12px 16px;margin:0 0 20px;font-size:14px;line-height:1.5">
+      <b>Historical snapshot (2026-07-02, commit 20bd4fb) — not the current code.</b>
+      This briefing was written before the 2026-07-03 refactor. Its main findings — no repository layer,
+      raw SQL in controllers, no API client / auth context, raw <code>fetch()</code> in ~28 files — have since
+      been addressed (see <code>migration/REMEDIATION.md#status</code>). For the current architecture read
+      <code>architecture.md</code>.
+    </div>
     <div class="eyebrow">Architecture Briefing · for the incoming maintainer</div>
     <h1>Beacon</h1>
     <p class="thesis">A working, security-conscious travel app with clean external integrations — but its <b>domain logic and data access are fused into controllers on the backend and into components on the frontend.</b> That fusion is the central debt. This briefing maps it and charts the way out.</p>

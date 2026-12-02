@@ -12,6 +12,7 @@ import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { createTestApp, createTestUser } from './helpers/testApp';
 import { getTestDb } from './setup';
+import { clearTokenDenylistForTesting, tokenDenylistSizeForTesting } from '../routes/auth';
 
 let app: any;
 
@@ -209,6 +210,69 @@ describe('Authentication', () => {
 
       expect(response.status).toBe(401);
       expect(response.body.message).toBe('Invalid token');
+    });
+  });
+
+  describe('POST /api/logout', () => {
+    it('should clear the cookie and revoke the token', async () => {
+      const { token } = await createTestUser();
+
+      const response = await request(app)
+        .post('/api/logout')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ message: 'Logged out' });
+      expect(String(response.headers['set-cookie'])).toMatch(/accessToken=;/);
+
+      // The same token must no longer work.
+      const after = await request(app).get('/api/pins').set('Authorization', `Bearer ${token}`);
+      expect(after.status).toBe(401);
+    });
+
+    it('should succeed when called without a session', async () => {
+      const response = await request(app).post('/api/logout');
+      expect(response.status).toBe(200);
+    });
+
+    describe('denylist hygiene (logout is unauthenticated, so it must not trust the token it is given)', () => {
+      beforeEach(() => clearTokenDenylistForTesting());
+
+      const logoutWith = (token: string) =>
+        request(app).post('/api/logout').set('Authorization', `Bearer ${token}`);
+
+      it('should not store a token signed with the wrong secret', async () => {
+        const forged = jwt.sign({ id: 1, exp: 9999999999 }, 'not-the-real-secret', { algorithm: 'HS256' });
+
+        const response = await logoutWith(forged);
+
+        expect(response.status).toBe(200);
+        expect(tokenDenylistSizeForTesting()).toBe(0);
+      });
+
+      it('should not store garbage or an unsigned token', async () => {
+        const unsigned = jwt.sign({ id: 1, exp: 9999999999 }, '', { algorithm: 'none' } as any);
+        await logoutWith('x'.repeat(5000));
+        await logoutWith(unsigned);
+
+        expect(tokenDenylistSizeForTesting()).toBe(0);
+      });
+
+      it('should not store an already-expired token', async () => {
+        const expired = jwt.sign({ id: 1, exp: Math.floor(Date.now() / 1000) - 60 }, process.env.SECRET as string, { algorithm: 'HS256' });
+
+        await logoutWith(expired);
+
+        expect(tokenDenylistSizeForTesting()).toBe(0);
+      });
+
+      it('should still store a genuine token until it expires', async () => {
+        const { token } = await createTestUser();
+
+        await logoutWith(token);
+
+        expect(tokenDenylistSizeForTesting()).toBe(1);
+      });
     });
   });
 

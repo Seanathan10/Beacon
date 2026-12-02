@@ -111,8 +111,11 @@ export function createPin(req: Request, res: Response) {
         return res.status(400).json({ error: "Invalid coordinates" });
     }
 
-    const title = req.body.title ? stripHtml(String(req.body.title).trim()) : null;
-    if (title && title.length > MAX_TITLE_LENGTH) {
+    const title = req.body.title ? stripHtml(String(req.body.title).trim()) : "";
+    if (!title) {
+        return res.status(400).json({ error: "Title is required" });
+    }
+    if (title.length > MAX_TITLE_LENGTH) {
         return res.status(400).json({ error: `Title must be ${MAX_TITLE_LENGTH} characters or less` });
     }
 
@@ -188,7 +191,10 @@ export function updatePin(req: Request, res: Response) {
     }
 
     if (title !== undefined) {
-        const titleStr = stripHtml(String(title).trim());
+        const titleStr = title === null ? "" : stripHtml(String(title).trim()); // String(null) would be "null"
+        if (!titleStr) {
+            return res.status(400).json({ error: "Title is required" });
+        }
         if (titleStr.length > MAX_TITLE_LENGTH) {
             return res.status(400).json({ error: `Title must be ${MAX_TITLE_LENGTH} characters or less` });
         }

@@ -92,6 +92,9 @@ paths:
           required: false
           style: form
           explode: true
+          # Tags contain spaces and '&' ("Food & Drink"); URLSearchParams encodes a space as '+', which the
+          # validator otherwise rejects as an unencoded reserved character.
+          allowReserved: true
           schema:
             type: array
             items:
@@ -185,7 +188,7 @@ paths:
                 title:
                   type: string
                   maxLength: 200
-                  description: Title of the pin
+                  description: Title of the pin. Required and non-blank once HTML is stripped; checked in the handler (not `required` here, so unauthenticated callers still get 401 rather than 400).
                   example: "Golden Gate Overlook"
                 description:
                   type: string
@@ -672,7 +675,6 @@ paths:
                 title:
                   type: string
                   maxLength: 200
-                  nullable: true
                 description:
                   type: string
                   maxLength: 500
@@ -1132,6 +1134,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
+  /api/logout:
+    post:
+      tags: [Auth]
+      summary: User logout
+      description: >
+        Clears the accessToken cookie and denylists the presented token until it would have expired.
+        Safe to call without a session.
+      operationId: logout
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Logged out
 
   /api/register:
     post:

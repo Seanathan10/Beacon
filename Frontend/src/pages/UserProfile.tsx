@@ -48,6 +48,8 @@ export default function UserProfile() {
 
     useEffect(() => {
         if (!userID) return;
+        // Intentional: reset to the loading state when navigating between profiles.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setLoading(true);
         setError(null);
         usersApi.getUser<UserProfileData>(userID)

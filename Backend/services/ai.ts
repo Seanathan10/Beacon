@@ -5,7 +5,8 @@
 
 import { GoogleGenAI } from "@google/genai";
 
-const GEMINI_MODEL = "gemini-2.0-flash";
+// Override with GEMINI_MODEL; Google retires model names (gemini-2.0-flash now returns 404).
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash";
 
 // Lazy initialization - allow module to load even without API key
 let ai: GoogleGenAI | null = null;
@@ -267,26 +268,20 @@ Question: ${question}
 
 Provide a helpful, concise answer focused on sustainability and local experiences.`;
 
-    try {
-        const response = await getAiClient().models.generateContent({
-            model: GEMINI_MODEL,
-            contents: [
-                {
-                    role: "user",
-                    parts: [{ text: prompt }],
-                },
-            ],
-            config: {
-                tools: [{ googleSearch: {} }], // Enable Grounding for questions
-            },
-        });
-
-        if (response.text) {
-            return response.text;
+    // Grounded first; Search grounding has its own quota (429 on keys without it), so fall back to a plain answer.
+    for (const grounded of [true, false]) {
+        try {
+            const response = await getAiClient().models.generateContent({
+                model: GEMINI_MODEL,
+                contents: [{ role: "user", parts: [{ text: prompt }] }],
+                ...(grounded && { config: { tools: [{ googleSearch: {} }] } }),
+            });
+            if (response.text) return response.text;
+        } catch (err) {
+            console.warn(`Trip question ${grounded ? "grounded" : "ungrounded"} request failed:`, err);
         }
-    } catch (err) {
-        console.error("Trip question answering failed:", err);
     }
 
+    console.error("Trip question answering failed: both the grounded and ungrounded requests failed");
     return "I'm sorry, I couldn't generate an answer at this time. Please try again later.";
 }
