@@ -86,7 +86,10 @@ describe('Pins', () => {
       expect(response.body.error).toMatch(/title is required/i);
     });
 
-    it('should not let an update blank out the title', async () => {
+    it.each([
+      ['whitespace-only', '  '],
+      ['null', null],
+    ])('should not let an update blank out the title with %s', async (_label, title) => {
       const create = await request(app)
         .post('/api/pins')
         .set('Authorization', `Bearer ${userToken}`)
@@ -95,7 +98,7 @@ describe('Pins', () => {
       const response = await request(app)
         .put(`/api/pins/${create.body.id}`)
         .set('Authorization', `Bearer ${userToken}`)
-        .send({ title: '  ' });
+        .send({ title });
 
       expect(response.status).toBe(400);
       const after = await request(app).get(`/api/pins/${create.body.id}`).set('Authorization', `Bearer ${userToken}`);

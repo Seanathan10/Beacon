@@ -191,7 +191,7 @@ export function updatePin(req: Request, res: Response) {
     }
 
     if (title !== undefined) {
-        const titleStr = stripHtml(String(title).trim());
+        const titleStr = title === null ? "" : stripHtml(String(title).trim()); // String(null) would be "null"
         if (!titleStr) {
             return res.status(400).json({ error: "Title is required" });
         }

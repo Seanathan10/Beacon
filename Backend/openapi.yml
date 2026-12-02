@@ -675,7 +675,6 @@ paths:
                 title:
                   type: string
                   maxLength: 200
-                  nullable: true
                 description:
                   type: string
                   maxLength: 500
