@@ -215,6 +215,34 @@ describe('Trip', () => {
       expect(mockGenerateItinerary).toHaveBeenCalled();
     });
 
+    it('labels fallback estimates and never reports a 0-hour trip when no provider returns options', async () => {
+      const originalFetch = (globalThis as any).fetch;
+      // San Francisco -> Oakland is ~13 km: the old flight estimate rounded that to "PT0H".
+      (globalThis as any).fetch = jest.fn(async (url: string) =>
+        String(url).includes('Oakland') ? makeGeocodeResponse(37.8044, -122.2712) : originalFetch(url));
+      mockSearchFlights.mockResolvedValueOnce([]);
+      mockSearchTransit.mockResolvedValueOnce([]);
+      mockSearchDriving.mockResolvedValueOnce(null);
+
+      const response = await request(app)
+        .post('/api/trip/plan')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({ startLocation: 'San Francisco', endLocation: 'Oakland', itineraryType: 'nature', durationDays: 2 });
+
+      expect(response.status).toBe(200);
+      const options = response.body.transitOptions;
+      expect(options.map((o: any) => o.mode).sort()).toEqual(['driving', 'flight']);
+      for (const o of options) {
+        expect(o.provider).toBe('Estimated');
+        expect(o.duration).not.toMatch(/^PT0H$|^0h$/);
+        expect(o.duration).toMatch(/^PT\d+H\d+M$/);
+      }
+      // 30 min of airport/climb overhead + ~1 min in the air.
+      expect(options.find((o: any) => o.mode === 'flight').duration).toBe('PT0H31M');
+
+      (globalThis as any).fetch = originalFetch;
+    });
+
     it('should return 400 when geocoding fails for origin', async () => {
       const originalFetch = (globalThis as any).fetch;
 

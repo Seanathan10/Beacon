@@ -157,6 +157,28 @@ function calculateDistance(lat1: number, lng1: number, lat2: number, lng2: numbe
 }
 
 /**
+ * Rough flight/drive options for when no provider returned any (missing API keys, unsupported route).
+ * Marked provider "Estimated" so the UI can say so. The flight adds ~30 min of airport/climb overhead,
+ * so a short hop never reads "0h". Sorted by carbon, lowest first.
+ */
+function estimateTransitOptions(distanceKm: number): TransitOption[] {
+    const iso = (minutes: number) => `PT${Math.floor(Math.round(minutes) / 60)}H${Math.round(minutes) % 60}M`;
+    const option = (mode: "flight" | "driving", carbonKg: number, minutes: number): TransitOption => ({
+        mode,
+        provider: "Estimated",
+        duration: iso(minutes),
+        carbonKg,
+        carbonRating: getSustainabilityRating(computeCarbonPerKm(carbonKg, distanceKm)),
+    });
+
+    const options = [option("flight", Math.round(calculateFlightCarbon(distanceKm)), 30 + (distanceKm / 800) * 60)];
+    if (distanceKm < 2000) {
+        options.push(option("driving", Math.round(calculateCarCarbon(distanceKm)), (distanceKm / 80) * 60));
+    }
+    return options.sort((a, b) => a.carbonKg - b.carbonKg);
+}
+
+/**
  * Generate a Google Flights search URL for a flight
  */
 function generateFlightBookingUrl(
@@ -541,27 +563,7 @@ export async function planTripStream(req: Request, res: Response) {
 
         // Add fallback options if needed
         if (transitOptions.length === 0 && distanceKm > 0) {
-            const flightCarbonKg = Math.round(calculateFlightCarbon(distanceKm));
-            const flightDurationHours = Math.round(distanceKm / 800);
-            transitOptions.push({
-                mode: "flight",
-                provider: "Estimated",
-                duration: `PT${flightDurationHours}H`,
-                carbonKg: flightCarbonKg,
-                carbonRating: getSustainabilityRating(computeCarbonPerKm(flightCarbonKg, distanceKm)),
-            });
-
-            if (distanceKm < 2000) {
-                const drivingCarbonKg = Math.round(calculateCarCarbon(distanceKm));
-                const drivingDurationHours = Math.round(distanceKm / 80);
-                transitOptions.push({
-                    mode: "driving",
-                    duration: `${drivingDurationHours}h`,
-                    carbonKg: drivingCarbonKg,
-                    carbonRating: getSustainabilityRating(computeCarbonPerKm(drivingCarbonKg, distanceKm)),
-                });
-            }
-            transitOptions.sort((a, b) => a.carbonKg - b.carbonKg);
+            transitOptions.push(...estimateTransitOptions(distanceKm));
         }
 
         // Calculate carbon stats
@@ -824,33 +826,7 @@ export async function planTrip(req: Request, res: Response) {
 
         // Add fallback options if no transit options were found (e.g., for long-distance international routes)
         if (transitOptions.length === 0 && distanceKm > 0) {
-            // Estimate flight carbon for this distance
-            const flightCarbonKg = Math.round(calculateFlightCarbon(distanceKm));
-            const flightDurationHours = Math.round(distanceKm / 800);
-
-            transitOptions.push({
-                mode: "flight",
-                provider: "Estimated",
-                duration: `PT${flightDurationHours}H`,
-                carbonKg: flightCarbonKg,
-                carbonRating: getSustainabilityRating(computeCarbonPerKm(flightCarbonKg, distanceKm)),
-            });
-
-            // Add driving option (if distance is reasonable for driving)
-            if (distanceKm < 2000) {
-                const drivingCarbonKg = Math.round(calculateCarCarbon(distanceKm)); // Single driver
-                const drivingDurationHours = Math.round(distanceKm / 80);
-
-                transitOptions.push({
-                    mode: "driving",
-                    duration: `${drivingDurationHours}h`,
-                    carbonKg: drivingCarbonKg,
-                    carbonRating: getSustainabilityRating(computeCarbonPerKm(drivingCarbonKg, distanceKm)),
-                });
-            }
-
-            // Sort again after adding fallback options
-            transitOptions.sort((a, b) => a.carbonKg - b.carbonKg);
+            transitOptions.push(...estimateTransitOptions(distanceKm));
         }
 
         // Generate itinerary with AI

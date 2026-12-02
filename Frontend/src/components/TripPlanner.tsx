@@ -836,6 +836,9 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                                                         </span>
                                                     )}
                                                     <span className="transit-duration">{formatDuration(option.duration)}</span>
+                                                    {option.provider === 'Estimated' && (
+                                                        <span className="transit-stops" title="No live schedule data for this route; estimated from distance">Estimated</span>
+                                                    )}
                                                     <div className="transit-price-row">
                                                         {option.price && <span className="transit-price">{option.price}</span>}
                                                     </div>
