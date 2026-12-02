@@ -32,6 +32,27 @@ function getLeaderboard(token: string) {
 }
 
 describe('GET /api/leaderboard', () => {
+    it('does not let repeated shares inflate a user\'s total', async () => {
+        const viewer = await createTestUser('lb-share-viewer@example.com');
+        const sharer = await createTestUser('lb-sharer@example.com');
+        await saveTrip(sharer.token, 50, 150); // saved 100
+        for (let i = 0; i < 3; i++) {
+            await request(app)
+                .post('/api/share')
+                .set('Authorization', `Bearer ${sharer.token}`)
+                .send({
+                    itinerary: { summary: 'x' },
+                    itineraryType: 'Adventure',
+                    settings: { carbonStats: { bestOption: { carbonKg: 50 }, typicalTouristKg: 150 } },
+                });
+        }
+
+        const res = await getLeaderboard(viewer.token);
+        const row = res.body.items.find((r: any) => r.accountID === sharer.userId);
+        expect(row.totalSavedKg).toBe(100);
+        expect(row.tripCount).toBe(1);
+    });
+
     it('requires authentication', async () => {
         const res = await request(app).get('/api/leaderboard');
         expect(res.status).toBe(401);

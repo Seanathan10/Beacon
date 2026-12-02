@@ -65,6 +65,28 @@ describe('GET /api/me/carbon-stats', () => {
         expect(res.body.byMonth[0]).toMatchObject({ count: 2, carbonKg: 150, savedKg: 300 });
     });
 
+    it('does not double count a trip that was also shared', async () => {
+        const user = await createTestUser('carbon-shared@example.com');
+        await saveTripWithCarbon(user.token, 100, 300); // saved 200
+        // Sharing publishes a snapshot copy of the same trip; it must not add a second trip.
+        for (let i = 0; i < 2; i++) {
+            await request(app)
+                .post('/api/share')
+                .set('Authorization', `Bearer ${user.token}`)
+                .send({
+                    itinerary: { summary: 'x' },
+                    itineraryType: 'Adventure',
+                    settings: { carbonStats: { bestOption: { mode: 'train', carbonKg: 100 }, typicalTouristKg: 300 } },
+                });
+        }
+
+        const res = await getStats(user.token);
+        expect(res.body.tripCount).toBe(1);
+        expect(res.body.totalCarbonKg).toBe(100);
+        expect(res.body.totalSavedKg).toBe(200);
+        expect(res.body.byMonth[0]).toMatchObject({ count: 1, savedKg: 200 });
+    });
+
     it('excludes trips that carry no carbon data', async () => {
         const user = await createTestUser('carbon-nodata@example.com');
         await saveTripWithCarbon(user.token, 80, 200); // counts
