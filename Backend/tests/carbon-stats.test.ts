@@ -87,6 +87,46 @@ describe('GET /api/me/carbon-stats', () => {
         expect(res.body.byMonth[0]).toMatchObject({ count: 1, savedKg: 200 });
     });
 
+    describe('rejects figures no real trip can produce (the client supplies them)', () => {
+        const saveForged = (token: string, selectedKg: number, typicalKg: number) =>
+            request(app)
+                .post('/api/trip/save')
+                .set('Authorization', `Bearer ${token}`)
+                .send({
+                    itinerary: { summary: 'x' },
+                    itineraryType: 'Adventure',
+                    settings: {
+                        selectedTransit: { mode: 'driving', carbonKg: selectedKg },
+                        carbonStats: { bestOption: { mode: 'flight', carbonKg: selectedKg }, typicalTouristKg: typicalKg },
+                    },
+                });
+
+        it.each([
+            ['a huge typical-tourist figure', 0, 1e9],
+            ['a huge emissions figure', 1e9, 1e9 + 100],
+        ])('stores no carbon data for %s, so it cannot reach the dashboard or leaderboard', async (_label, selectedKg, typicalKg) => {
+            const user = await createTestUser(`forged-${selectedKg}@example.com`);
+            const saved = await saveForged(user.token, selectedKg, typicalKg);
+            expect(saved.status).toBe(201); // the trip itself still saves
+
+            const stats = await getStats(user.token);
+            expect(stats.body.tripCount).toBe(0);
+            expect(stats.body.totalSavedKg).toBe(0);
+
+            const board = await request(app).get('/api/leaderboard').set('Authorization', `Bearer ${user.token}`);
+            expect(board.body.items.map((r: any) => r.accountID)).not.toContain(user.userId);
+        });
+
+        it('still accepts the largest realistic trip', async () => {
+            const user = await createTestUser('forged-ok@example.com');
+            await saveForged(user.token, 1800, 2500); // ~20,000 km flight vs a typical tourist
+
+            const stats = await getStats(user.token);
+            expect(stats.body.totalCarbonKg).toBe(1800);
+            expect(stats.body.totalSavedKg).toBe(700);
+        });
+    });
+
     describe('credits the transit the user selected, not the best option', () => {
         const save = (token: string, selectedCarbonKg: number | undefined, typicalKg: number) =>
             request(app)
