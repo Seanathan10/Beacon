@@ -282,5 +282,6 @@ Provide a helpful, concise answer focused on sustainability and local experience
         }
     }
 
+    console.error("Trip question answering failed: both the grounded and ungrounded requests failed");
     return "I'm sorry, I couldn't generate an answer at this time. Please try again later.";
 }

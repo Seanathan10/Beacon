@@ -18,9 +18,13 @@ const { answerTripQuestion } = await import('../services/ai');
 
 const ctx = { origin: 'Portland', destination: 'Seattle', itineraryType: 'cultural', localPins: [] };
 
+let errorSpy: any;
+
 beforeEach(() => {
   generateContent.mockReset();
   jest.spyOn(console, 'warn').mockImplementation(() => {}); // failure paths are expected here
+  errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  errorSpy.mockClear(); // spyOn returns the same mock across tests, with its call history
 });
 
 describe('answerTripQuestion', () => {
@@ -53,5 +57,16 @@ describe('answerTripQuestion', () => {
 
     expect(await answerTripQuestion('Where to eat?', ctx)).toMatch(/couldn't generate an answer/);
     expect(generateContent).toHaveBeenCalledTimes(2);
+    // Total failure (bad key, retired model) must be visible at error level for log-based alerting.
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not log an error when the ungrounded retry succeeds', async () => {
+    generateContent.mockRejectedValueOnce(new Error('429 RESOURCE_EXHAUSTED'));
+    generateContent.mockResolvedValueOnce({ text: 'plain answer' });
+
+    await answerTripQuestion('Where to eat?', ctx);
+
+    expect(errorSpy).not.toHaveBeenCalled();
   });
 });
