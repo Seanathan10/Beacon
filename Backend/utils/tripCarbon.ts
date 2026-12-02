@@ -4,18 +4,23 @@
  * the data is absent or malformed so older/partial trips simply don't count
  * toward the sustainability dashboard rather than poisoning the aggregates.
  *
- * - carbonKg: emissions of the chosen (best) transit option.
+ * - carbonKg: emissions of the transit option the user selected. Trips saved before `selectedTransit`
+ *   was stored fall back to the best option.
  * - savedKg:  absolute kg saved versus a typical tourist, never negative.
  */
 export function deriveTripCarbon(settings: unknown): { carbonKg: number | null; savedKg: number | null } {
-    const stats = (settings as any)?.carbonStats;
-    const best = Number(stats?.bestOption?.carbonKg);
-    const typical = Number(stats?.typicalTouristKg);
+    const s = settings as any;
+    const selected = s?.selectedTransit?.carbonKg;
+    const emitted =
+        typeof selected === "number" && Number.isFinite(selected) && selected >= 0
+            ? selected
+            : Number(s?.carbonStats?.bestOption?.carbonKg);
+    const typical = Number(s?.carbonStats?.typicalTouristKg);
 
-    const carbonKg = Number.isFinite(best) ? Math.round(best * 100) / 100 : null;
+    const carbonKg = Number.isFinite(emitted) ? Math.round(emitted * 100) / 100 : null;
     let savedKg: number | null = null;
-    if (Number.isFinite(best) && Number.isFinite(typical)) {
-        savedKg = Math.max(0, Math.round((typical - best) * 100) / 100);
+    if (Number.isFinite(emitted) && Number.isFinite(typical)) {
+        savedKg = Math.max(0, Math.round((typical - emitted) * 100) / 100);
     }
     return { carbonKg, savedKg };
 }

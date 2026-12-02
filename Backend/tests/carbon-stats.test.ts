@@ -87,6 +87,48 @@ describe('GET /api/me/carbon-stats', () => {
         expect(res.body.byMonth[0]).toMatchObject({ count: 1, savedKg: 200 });
     });
 
+    describe('credits the transit the user selected, not the best option', () => {
+        const save = (token: string, selectedCarbonKg: number | undefined, typicalKg: number) =>
+            request(app)
+                .post('/api/trip/save')
+                .set('Authorization', `Bearer ${token}`)
+                .send({
+                    itinerary: { summary: 'x' },
+                    itineraryType: 'Adventure',
+                    settings: {
+                        ...(selectedCarbonKg !== undefined && { selectedTransit: { mode: 'driving', carbonKg: selectedCarbonKg } }),
+                        carbonStats: { bestOption: { mode: 'flight', carbonKg: 27 }, typicalTouristKg: typicalKg },
+                    },
+                });
+
+        it('uses the selected option when one was saved', async () => {
+            const user = await createTestUser('carbon-selected@example.com');
+            await save(user.token, 49, 100); // picked driving (49) although flying (27) was the best option
+
+            const res = await getStats(user.token);
+            expect(res.body.totalCarbonKg).toBe(49);
+            expect(res.body.totalSavedKg).toBe(51);
+        });
+
+        it('falls back to the best option for trips saved without a selection', async () => {
+            const user = await createTestUser('carbon-nosel@example.com');
+            await save(user.token, undefined, 100);
+
+            const res = await getStats(user.token);
+            expect(res.body.totalCarbonKg).toBe(27);
+            expect(res.body.totalSavedKg).toBe(73);
+        });
+
+        it('never reports negative savings when the selection is worse than a typical tourist', async () => {
+            const user = await createTestUser('carbon-worse@example.com');
+            await save(user.token, 120, 100);
+
+            const res = await getStats(user.token);
+            expect(res.body.totalCarbonKg).toBe(120);
+            expect(res.body.totalSavedKg).toBe(0);
+        });
+    });
+
     it('excludes trips that carry no carbon data', async () => {
         const user = await createTestUser('carbon-nodata@example.com');
         await saveTripWithCarbon(user.token, 80, 200); // counts
