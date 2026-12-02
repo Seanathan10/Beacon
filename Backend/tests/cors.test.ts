@@ -95,12 +95,18 @@ describe('CORS', () => {
   });
 
   describe('CORS Headers', () => {
-    it('should not send Access-Control-Allow-Credentials (Bearer token API)', async () => {
+    it('should allow credentials for allowed origins (the JWT lives in an httpOnly cookie)', async () => {
       const origin = 'http://localhost:5173';
       const response = await request(app).get('/heartbeat').set('Origin', origin);
 
-      // API uses Bearer token auth, not cookie-based credentials; header should not be 'true'
-      expect(response.headers['access-control-allow-credentials']).not.toBe('true');
+      expect(response.headers['access-control-allow-credentials']).toBe('true');
+    });
+
+    it('should not send CORS headers to disallowed origins', async () => {
+      const response = await request(app).get('/heartbeat').set('Origin', 'https://evil.example');
+
+      expect(response.headers['access-control-allow-origin']).toBeUndefined();
+      expect(response.headers['access-control-allow-credentials']).toBeUndefined();
     });
 
     it('should include allowed methods in preflight', async () => {
