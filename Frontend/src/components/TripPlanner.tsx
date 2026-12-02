@@ -478,9 +478,10 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
         try {
             const data = await tripsApi.askQuestion<{ answer: string }>({
                 question: aiQuestion,
-                origin: startCity,
-                destination: endCity,
-                itineraryType,
+                // Prefer the loaded trip: form state is empty when opened from a shared link or My Trips.
+                origin: result?.origin || startCity,
+                destination: result?.destination || endCity,
+                itineraryType: result?.itineraryType || itineraryType,
             });
             setAiAnswer(data.answer);
         } catch {
