@@ -1,4 +1,5 @@
 import type { TripPlanResult } from "@/components/TripPlanner";
+import { ApiError } from "./api";
 
 /** The stored itinerary blob: a partial TripPlanResult under `settings`. */
 export type StoredTrip = {
@@ -26,6 +27,16 @@ export function toTripSettings(result: TripPlanResult, selectedTransitIndex: num
         originCoords: result.originCoords,
         destCoords: result.destCoords,
     };
+}
+
+/**
+ * What to tell the user when "Ask Our AI" fails. A 401 means the cookie expired while `isLoggedIn` is still set in
+ * localStorage (there is no central 401 handling), and retrying can never work until they log in again.
+ */
+export function askFailureMessage(err: unknown): string {
+    return err instanceof ApiError && err.status === 401
+        ? "Your session has expired. Please log in again to ask questions."
+        : "Sorry, I could not get an answer at this time.";
 }
 
 /** Flatten a stored trip blob into a full TripPlanResult (settings hoisted, defaults applied). */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TripPlanResult } from "@/components/TripPlanner";
-import { toTripSettings } from "./trip";
+import { ApiError } from "./api";
+import { askFailureMessage, toTripSettings } from "./trip";
 
 const bigPolyline = "x".repeat(50_000);
 const result = {
@@ -45,5 +46,16 @@ describe("toTripSettings", () => {
             originCoords: { lat: 1, lng: 2 },
             destCoords: { lat: 3, lng: 4 },
         });
+    });
+});
+
+describe("askFailureMessage", () => {
+    it("tells an expired session to log in again, since retrying can never work", () => {
+        expect(askFailureMessage(new ApiError(401, "No token provided"))).toMatch(/log in again/i);
+    });
+
+    it("keeps the generic message for other failures", () => {
+        expect(askFailureMessage(new ApiError(500, "boom"))).toBe("Sorry, I could not get an answer at this time.");
+        expect(askFailureMessage(new TypeError("network down"))).toBe("Sorry, I could not get an answer at this time.");
     });
 });

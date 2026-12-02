@@ -9,7 +9,7 @@ import * as tripsApi from '@/services/trips';
 import mapboxgl from 'mapbox-gl';
 import { track } from '@/utils/analytics';
 import { useAuth } from '@/context/AuthContext';
-import { toTripSettings } from '@/lib/trip';
+import { askFailureMessage, toTripSettings } from '@/lib/trip';
 
 interface TransitOption {
     mode: 'flight' | 'train' | 'bus' | 'driving';
@@ -485,8 +485,8 @@ export default function TripPlanner({ isOpen, onClose, onPlanComplete, onWideMod
                 itineraryType: result?.itineraryType || itineraryType,
             });
             setAiAnswer(data.answer);
-        } catch {
-            setAiAnswer('Sorry, I could not get an answer at this time.');
+        } catch (err) {
+            setAiAnswer(askFailureMessage(err));
         } finally {
             setIsAskingAI(false);
         }
