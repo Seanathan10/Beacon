@@ -92,6 +92,9 @@ paths:
           required: false
           style: form
           explode: true
+          # Tags contain spaces and '&' ("Food & Drink"); URLSearchParams encodes a space as '+', which the
+          # validator otherwise rejects as an unencoded reserved character.
+          allowReserved: true
           schema:
             type: array
             items:

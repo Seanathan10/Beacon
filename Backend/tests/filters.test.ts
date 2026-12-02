@@ -24,6 +24,26 @@ function addLikes(pinId: number, count: number) {
 }
 
 describe('GET /api/pins — tag filter', () => {
+    it('matches the seeded comma-separated tags, including names with spaces and "&"', async () => {
+        const user = await createTestUser('tags-seed@example.com', 'pass123', 'Seeded');
+
+        createTestPin(user.userId, { tags: 'Hidden Gem,Tourist Attraction,Food & Drink', title: 'Seeded Pin' });
+        createTestPin(user.userId, { tags: 'Hidden Gem,Protected Area', title: 'Park Pin' });
+        createTestPin(user.userId, { tags: JSON.stringify(['Scenic']), title: 'Scenic Pin' });
+
+        // Percent-encoded (%20) and form-encoded (+, what the browser's URLSearchParams sends) must both work.
+        for (const [qs, expected] of [
+            ['tags=Food%20%26%20Drink', 'Seeded Pin'],
+            ['tags=Food+%26+Drink', 'Seeded Pin'],
+            ['tags=Protected+Area', 'Park Pin'],
+        ]) {
+            const res = await request(app).get(`/api/pins?${qs}`).set('Authorization', `Bearer ${user.token}`);
+
+            expect(res.status).toBe(200);
+            expect(res.body.map((p: any) => p.title)).toEqual([expected]);
+        }
+    });
+
     it('returns only pins matching a single tag (OR logic)', async () => {
         const user = await createTestUser('tags1@example.com', 'pass123', 'Tagger');
 
