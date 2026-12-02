@@ -212,6 +212,29 @@ describe('Authentication', () => {
     });
   });
 
+  describe('POST /api/logout', () => {
+    it('should clear the cookie and revoke the token', async () => {
+      const { token } = await createTestUser();
+
+      const response = await request(app)
+        .post('/api/logout')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ message: 'Logged out' });
+      expect(String(response.headers['set-cookie'])).toMatch(/accessToken=;/);
+
+      // The same token must no longer work.
+      const after = await request(app).get('/api/pins').set('Authorization', `Bearer ${token}`);
+      expect(after.status).toBe(401);
+    });
+
+    it('should succeed when called without a session', async () => {
+      const response = await request(app).post('/api/logout');
+      expect(response.status).toBe(200);
+    });
+  });
+
   describe('Heartbeat (No Auth Required)', () => {
     it('should return ok status without authentication', async () => {
       const response = await request(app).get('/heartbeat');

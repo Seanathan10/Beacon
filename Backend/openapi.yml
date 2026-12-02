@@ -1133,6 +1133,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /api/logout:
+    post:
+      tags: [Auth]
+      summary: User logout
+      description: >
+        Clears the accessToken cookie and denylists the presented token until it would have expired.
+        Safe to call without a session.
+      operationId: logout
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Logged out
+
   /api/register:
     post:
       tags: [Auth]
