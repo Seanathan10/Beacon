@@ -73,7 +73,7 @@ backend uses relative imports. Modals are controlled by parent state. Routes liv
   production schema. Helpers in `tests/helpers/testApp.ts`: `createTestApp()`, `createTestUser()`
   (returns `{ token, userId, email }`), `createTestPin()`, `createTestComment()`, `createTestPost()`.
   Console output is suppressed unless `TEST_LOGS=1`. `trip.test.ts` mocks the external services.
-- Frontend: Vitest + Testing Library; only `AuthContext` and `lib/api` are covered (7 tests).
+- Frontend: Vitest + Testing Library; only `AuthContext`, `lib/api` and the `NotFound` page are covered (8 tests).
 
 ```typescript
 import request from 'supertest';
@@ -98,7 +98,7 @@ it('creates a pin', async () => {
 - The Gemini model comes from the `GEMINI_MODEL` env var (default `gemini-3.5-flash`, `Backend/services/ai.ts`).
   `gemini-2.0-flash` was retired and returns 404; Google keeps retiring names, so expect to bump it again.
 - `Frontend/api/upload.ts` (Vercel function) has no auth or file validation and doesn't run under `pnpm dev`.
-- There is no CI for tests or lint, and no Playwright tests (the MCP server below is only an agent tool).
+- CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests for both packages and the frontend build. There are no Playwright tests (the MCP server below is only an agent tool).
 
 ## Playwright MCP
 

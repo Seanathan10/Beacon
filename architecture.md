@@ -558,7 +558,7 @@ graph TB
     EnvF -.-> Static
 
     Dev["Local dev<br/>pnpm dev → Vite :5173 + backend :3000<br/>Vite proxies /api → localhost:3000"]
-    Test["Jest + ts-jest<br/>24 test files · :memory: DB, tables dropped + recreated before each test<br/>TEST_LOGS=1 for console output"]
+    Test["Jest + ts-jest<br/>25 test files · :memory: DB, tables dropped + recreated before each test<br/>TEST_LOGS=1 for console output"]
 
     classDef store fill:#dbeafe,stroke:#2563eb,color:#000
     class Blob,File store

@@ -42,12 +42,12 @@ pnpm dev
 | Where | Command | What it does |
 |-------|---------|--------------|
 | root | `pnpm dev` / `pnpm build` / `pnpm start` | run both services / build the frontend / start the backend |
-| `Backend/` | `pnpm test` (`test:watch`, `test:coverage`, `test:logs`) | Jest suite (24 files, 474 tests, in-memory SQLite) |
+| `Backend/` | `pnpm test` (`test:watch`, `test:coverage`, `test:logs`) | Jest suite (25 files, 495 tests, in-memory SQLite) |
 | `Backend/` | `pnpm typecheck` · `pnpm lint` | `tsc --noEmit` · ESLint |
-| `Frontend/` | `pnpm test` | Vitest (7 tests) |
+| `Frontend/` | `pnpm test` | Vitest (8 tests) |
 | `Frontend/` | `pnpm typecheck` · `pnpm lint` · `pnpm build` · `pnpm preview` | type-check · ESLint · production build · preview it |
 
-There is no CI that runs these automatically.
+GitHub Actions (`.github/workflows/ci.yml`) runs typecheck, lint and tests for both packages, plus the frontend build, on pushes to `main` and on pull requests.
 
 ## Repository layout
 
