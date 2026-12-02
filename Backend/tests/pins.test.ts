@@ -57,17 +57,49 @@ describe('Pins', () => {
       expect(typeof response.body.id).toBe('number');
     });
 
-    it('should create a pin with minimal fields', async () => {
+    it('should create a pin with minimal fields (coordinates and a title)', async () => {
       const response = await request(app)
         .post('/api/pins')
         .set('Authorization', `Bearer ${userToken}`)
         .send({
           latitude: 40.7128,
           longitude: -74.006,
+          title: 'Minimal',
         });
 
       expect(response.status).toBe(201);
       expect(response.body).toHaveProperty('id');
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['empty', ''],
+      ['whitespace-only', '   '],
+      ['markup-only (empty once HTML is stripped)', '<b></b>'],
+    ])('should reject a pin whose title is %s', async (_label, title) => {
+      const response = await request(app)
+        .post('/api/pins')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ latitude: 40.7128, longitude: -74.006, ...(title !== undefined && { title }) });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error).toMatch(/title is required/i);
+    });
+
+    it('should not let an update blank out the title', async () => {
+      const create = await request(app)
+        .post('/api/pins')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ latitude: 40.7128, longitude: -74.006, title: 'Keep me' });
+
+      const response = await request(app)
+        .put(`/api/pins/${create.body.id}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ title: '  ' });
+
+      expect(response.status).toBe(400);
+      const after = await request(app).get(`/api/pins/${create.body.id}`).set('Authorization', `Bearer ${userToken}`);
+      expect(after.body[0].title).toBe('Keep me');
     });
 
     it('should require authentication', async () => {
@@ -86,6 +118,7 @@ describe('Pins', () => {
         .send({
           latitude: 37.7749,
           longitude: -122.4194,
+          title: 'Overlook',
           description: 'A scenic overlook',
         });
 
@@ -420,6 +453,7 @@ describe('Pins', () => {
         .send({
           latitude: 37.7749,
           longitude: -122.4194,
+          title: 'Tagged',
           tags,
         });
 
@@ -440,6 +474,7 @@ describe('Pins', () => {
         .send({
           latitude: 37.7749,
           longitude: -122.4194,
+          title: 'Fresh pin',
         });
 
       const pinId = response.body.id;
