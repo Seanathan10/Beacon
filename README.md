@@ -1,3 +1,76 @@
+# Beacon
+
+Beacon is a sustainable travel and local-discovery app, started as a hackathon project: a map where
+people drop pins for local places, plus an AI trip planner that ranks transport options by carbon
+footprint and writes an itinerary.
+
+> The sections from **Inspiration** to **What we learned** are the original hackathon write-up, kept
+> for context. Their technical details were corrected on 2026-12-01 to match the code.
+
+## Quick start
+
+Requirements: **pnpm 9** and a Node version with unflagged `node:sqlite` (**22.13+**; developed on
+Node 24). The `sqlite3` CLI is used once to build the dev database.
+
+```bash
+pnpm install
+
+# 1. Build the dev database (REQUIRED on a fresh clone — the server crashes without it).
+#    This runs create.sql, which DROPs and recreates every table: never run it on a DB you want to keep.
+cd Backend/database && sh create.sh && cd ../..
+
+# 2. Configure
+#    Backend/.env       SECRET=<any long random string>   (only required variable)
+#                       optional: GEMINI_API_KEY, AMADEUS_CLIENT_ID, AMADEUS_CLIENT_SECRET, GOOGLE_MAPS_API_KEY
+cp Frontend/.env.example Frontend/.env.local   # then fill in the Mapbox + LocationIQ tokens
+
+# 3. Run both services (backend :3000, frontend :5173)
+pnpm dev
+```
+
+- The seeded accounts in `data.sql` have plaintext "passwords" and **cannot log in** — register a new
+  account in the UI.
+- Without the optional API keys the app still runs; map, pins, posts and social features work, while
+  the trip planner's flights / transit / hotels / itinerary stages need their respective keys
+  (geocoding falls back to OpenStreetMap Nominatim).
+- In dev the frontend calls the API through Vite's proxy (`/api` → `localhost:3000`), so
+  `VITE_API_BASE` stays empty. Production builds fall back to `https://api.beaconapp.live`.
+
+### Commands
+
+| Where | Command | What it does |
+|-------|---------|--------------|
+| root | `pnpm dev` / `pnpm build` / `pnpm start` | run both services / build the frontend / start the backend |
+| `Backend/` | `pnpm test` (`test:watch`, `test:coverage`, `test:logs`) | Jest suite (24 files, 474 tests, in-memory SQLite) |
+| `Backend/` | `pnpm typecheck` · `pnpm lint` | `tsc --noEmit` · ESLint |
+| `Frontend/` | `pnpm test` | Vitest (7 tests) |
+| `Frontend/` | `pnpm typecheck` · `pnpm lint` · `pnpm build` · `pnpm preview` | type-check · ESLint · production build · preview it |
+
+There is no CI that runs these automatically.
+
+## Repository layout
+
+```
+Backend/      Express 5 + TypeScript + node:sqlite API   (routes → repositories → SQLite, services for external APIs)
+Frontend/     React 19 + Vite 7 + Tailwind 4 + Mapbox GL SPA, plus api/upload.ts (a Vercel function)
+GeoData/      a list of 100 California "hidden gems" and the Nominatim script that looks up their coordinates
+migration/    pre-refactor architecture snapshot and the remediation plan (with a status table)
+architecture.md   Mermaid diagrams of the current system
+```
+
+Image uploads (`Frontend/api/upload.ts`) are a Vercel serverless function, so they only work when the
+frontend is served by Vercel (or `vercel dev`), not under plain `pnpm dev`.
+
+## Things to know
+
+- **Gemini model**: `Backend/services/ai.ts` pins `gemini-2.0-flash`; Google lists that model's shutdown
+  as 2026-06-01, so AI features likely fail until the model name is updated.
+- **Flights** come from Amadeus's *test* environment, and city → airport mapping is a hard-coded table.
+- **`/api/upload` has no authentication or file validation** (see `architecture.md`).
+- `Frontend/src/pages/Login.tsx` and `Registration.tsx` are unrouted dead code; login happens in `AuthModal`.
+
+---
+
 # Inspiration
 Over the last decades, corporations have grown to encompass almost all of our lives. We'll get in our carbon dioxide-spewing vehicle, drive to a national gas station megachain to fill our cars full of gas, then drive to a corporate-owned national chain store to buy clothes, followed by a trip to a national megachain of restaurants for food, all while spending hours in traffic. When thinking of places to visit or where to go, these corporate megachains are often the first places we think of planning trips. Yet, looking around, we often see many cool new places popping up around cities every day that get overshadowed by these companies. These include locally sourced farmer's markets, quaint mom-and-pop shops, or trendy cafés touting fancy drinks such as matcha lattes. The simplicity of sharing or finding local attractions would allow users to easily find trendy or local popup spots near where they live, without needing the use of a car.
 
@@ -6,215 +79,22 @@ Upon logging in, the user is greeted with a world map that has pins on it. Each 
 
 In addition, the user is able to plan trips to another city or country. They are able to input two destinations, and an AI assistant will help the user plan their trip by suggesting low-carbon methods of transportation, as well as create an itinerary for each day of their trip. It also provides insights as to how much more green the trip is compared to traditional transportation.
 
+Since the hackathon it has also gained: user profiles with follow / followers and privacy settings, bookmark
+folders and public collections, comment reactions, trending and "similar pins", map filters, search history,
+a community posts feed (`/explore`), notifications, saved and shareable trips (`/my-trips`, `/shared/:id`),
+and a sustainability dashboard with carbon stats, eco-challenges and a leaderboard.
+
 # How we built it
-We used a combination of tech that we were familiar with, as well as some new technologies that we challenged ourselves with learning. Our stack consisted of the TypeScript language, using React.js + Vite for the frontend, Express.js and Node for the backend, and Sqlite3 driver for our database. We used the Mapbox API for the map functionality of the app, utilizing its location search APIs for quick address lookups. We used Google Gemini 3 Flash and the Google Maps API for itinerary planning, navigation, and flight suggestions.
+We used a combination of tech that we were familiar with, as well as some new technologies that we challenged ourselves with learning. Our stack is TypeScript throughout: React + Vite on the frontend and Express on Node with the built-in `node:sqlite` driver on the backend. The map is Mapbox GL (via `react-map-gl`), with Mapbox search for place lookup and LocationIQ for reverse-geocoding a dropped pin's address. Trip planning combines Amadeus (flights), Google Routes (transit and driving), Google Places (eco-friendly hotels), Google/OpenStreetMap geocoding, and Google Gemini for the itinerary and follow-up questions.
 
 # Challenges we ran into
-While our group was familiar with most of the technologies we used for our project, we tread new ground by using new technologies we didn't have experience with, such as Mapbox. It took some time for us to get up to speed, especially since we were facing a lot of CORS issues with our backend and APIs early on. Furthermore, due to the fast paced environment of us working on overlapping code, we ran into a lot of merge conflicts, which slowed us down a lot and frustrated us. None of us had prior experience with Amadaeus or Google Maps, so we had a lot of trouble with getting flight tracking, carbon emission counting, and metro pathing to work until we got used to the APIs.
+While our group was familiar with most of the technologies we used for the project, we tread new ground by using new technologies we didn't have experience with, such as Mapbox. It took some time for us to get up to speed, especially since we were facing a lot of CORS issues with our backend and APIs early on. Furthermore, due to the fast paced environment of us working on overlapping code, we ran into a lot of merge conflicts, which slowed us down a lot and frustrated us. None of us had prior experience with Amadeus or Google Maps, so we had a lot of trouble with getting flight tracking, carbon emission counting, and metro pathing to work until we got used to the APIs.
 
 # Accomplishments that we're proud of
-One thing we were proud of accomplishing was the bells and whistles of our map, along with the interactivity and responsiveness of the navigation. As the user pans around the map, the sidebar refreshes to include the top rated attractions in the current part of the map shown in the viewport. Furthermore, when they zoom out, the user can see a heatmap of which general areas have a lot of attractions, signified through a red overlay on the map which gets darker the more attractions are in that area. We learned how to use the Haversine formula to calculate the distance between two coordinates on a globe, which was really interesting and motivated us to learn more.
+One thing we were proud of accomplishing was the bells and whistles of our map, along with the interactivity and responsiveness of the navigation. As the user pans around the map, the sidebar refreshes to list the pins nearest the map's center, closest first. Furthermore, when they zoom out, the user can see a heatmap of which general areas have a lot of attractions, signified through a heatmap overlay on the map that fades out as you zoom in and hands off to the individual pins. We learned how to use the Haversine formula to calculate the distance between two coordinates on a globe, which was really interesting and motivated us to learn more.
 
 # What we learned
 We learned how to use Mapbox, server-side Sqlite, and travel planning APIs. Before this hackathon, none of us had prior experience with navigation or flight tracking, and we learned a huge amount along the way. We're all proud of what we built and look forward to expanding on it the future.
 
 # What's next for Beacon
-We plan to further refine the AI travel guide. Users should be able to share their itinerary, invite others to it, and prompt the AI to find new places to visit next.
-
-
-# Environment Configuration Setup
-
-This document explains the environment-based backend configuration for the Beacon application.
-
-## Overview
-
-The application now automatically uses the correct backend URL based on the environment:
-
-- **Development** (`pnpm dev`): Uses local backend at `http://localhost:3000`
-- **Production** (`pnpm build`): Uses hosted backend at `https://api.truthnuke.tech`
-
-## Changes Made
-
-### Frontend Configuration Files
-
-1. **`.env.development`** - Development environment configuration
-   - Sets `VITE_API_BASE=` (empty string for relative URLs)
-   - Vite dev server proxies `/api` and `/heartbeat` to `localhost:3000`
-
-2. **`.env.production`** - Production environment configuration
-   - Sets `VITE_API_BASE=https://api.truthnuke.tech`
-   - Used when building for production
-
-3. **`.env`** - Base configuration (fallback)
-   - Contains default values and API tokens
-   - Overridden by environment-specific files
-
-4. **`.env.example`** - Template for developers
-   - Shows required environment variables
-   - No sensitive values (safe to commit)
-
-### Code Changes
-
-1. **`Frontend/constants.ts`** - Updated API URL logic
-   ```typescript
-   // Before: Checked for VITE_API_URL == "local" (unused variable)
-   // After: Uses VITE_API_BASE with auto-detection
-   export const BASE_API_URL = import.meta.env.VITE_API_BASE !== undefined
-       ? import.meta.env.VITE_API_BASE
-       : (import.meta.env.MODE === 'development' ? API_URL_DEV : API_URL_PROD);
-   ```
-
-2. **`Frontend/vite.config.ts`** - Enhanced proxy configuration
-   - Added comments explaining the proxy
-   - Added `secure: false` for local development
-   - Added `envPrefix: 'VITE_'` for clarity
-
-3. **`Frontend/.gitignore`** - Updated to protect secrets
-   - Ignores `.env` and `.env.local` files
-   - Keeps versioned environment templates (`.env.development`, `.env.production`)
-
-4. **`Frontend/README.md`** - Comprehensive documentation
-   - Explains environment configuration
-   - Setup instructions for developers
-   - How the system works
-
-## How It Works
-
-### Development Mode
-
-When you run `pnpm dev`:
-
-1. Vite loads `.env.development` (overrides `.env`)
-2. `VITE_API_BASE` is set to empty string `""`
-3. API calls become relative: `/api/pins`, `/heartbeat`, etc.
-4. Vite dev server proxy intercepts these and forwards to `http://localhost:3000`
-5. No CORS issues because frontend and backend appear to be on same origin
-
-### Production Mode
-
-When you run `pnpm build`:
-
-1. Vite loads `.env.production` (overrides `.env`)
-2. `VITE_API_BASE` is set to `https://api.truthnuke.tech`
-3. API calls become absolute: `https://api.truthnuke.tech/api/pins`, etc.
-4. Backend CORS allows requests from Vercel production and preview deployments
-
-## Testing
-
-### Test Development Mode
-
-1. Start the backend:
-   ```bash
-   cd Backend
-   pnpm dev
-   ```
-
-2. In another terminal, start the frontend:
-   ```bash
-   cd Frontend
-   pnpm dev
-   ```
-
-3. Open `http://localhost:5173`
-
-4. Open browser DevTools → Network tab
-
-5. Trigger an API call (e.g., login)
-
-6. Verify the request goes to:
-   - Request URL: `http://localhost:5173/api/login`
-   - But is proxied to: `http://localhost:3000/api/login`
-
-### Test Production Build
-
-1. Build the frontend:
-   ```bash
-   cd Frontend
-   pnpm build
-   ```
-
-2. Preview the build:
-   ```bash
-   pnpm preview
-   ```
-
-3. Open `http://localhost:4173`
-
-4. Open browser DevTools → Network tab
-
-5. Trigger an API call
-
-6. Verify the request goes directly to:
-   - Request URL: `https://api.truthnuke.tech/api/login`
-
-### Verify Environment Variables
-
-You can check which environment is active:
-
-```javascript
-// In browser console
-console.log('API Base:', import.meta.env.VITE_API_BASE);
-console.log('Mode:', import.meta.env.MODE);
-console.log('Dev:', import.meta.env.DEV);
-console.log('Prod:', import.meta.env.PROD);
-```
-
-## Backend CORS Configuration
-
-The backend already allows the necessary origins (in `Backend/index.ts`):
-
-```typescript
-const allowedOrigins = new Set<string>([
-    "http://localhost:3000",
-    "http://localhost:5173",  // Vite dev
-    "http://localhost:4173",  // Vite preview
-    "https://ch2026.vercel.app", // Vercel prod
-]);
-```
-
-Plus any Vercel preview deployment URLs matching `https://*.vercel.app`.
-
-## Troubleshooting
-
-### "CORS blocked" error in development
-
-**Cause**: Backend not running or proxy not working
-
-**Solution**:
-1. Ensure backend is running on `localhost:3000`
-2. Check Vite proxy configuration in `vite.config.ts`
-3. Restart Vite dev server
-
-### API calls fail in production build preview
-
-**Cause**: Trying to use production API from local preview
-
-**Solution**:
-- Either run the backend locally and temporarily set `VITE_API_BASE=` in `.env.production.local`
-- Or accept that preview will connect to production API (for testing only)
-
-### Environment variable not updating
-
-**Cause**: Vite needs restart after `.env` file changes
-
-**Solution**: Stop and restart `pnpm dev`
-
-## Security Notes
-
-1. **API Keys in `.env` files**: The current `.env` files contain actual API keys. For production:
-   - Move secrets to `.env.local` (gitignored)
-   - Use `.env.example` as template
-   - Configure secrets via Vercel environment variables
-
-2. **CORS Configuration**: Backend currently allows Vercel preview deployments. For production:
-   - Tighten CORS to specific domains
-   - Use environment-based CORS configuration
-
-## Summary
-
-✅ Development uses local backend automatically
-✅ Production uses hosted backend automatically
-✅ No manual configuration needed
-✅ Environment files properly organized
-✅ Documentation updated
-✅ Secrets protected via `.gitignore`
+Users can already share an itinerary (a public, read-only snapshot link) and ask the AI follow-up questions about a trip. Still to do: inviting others to collaborate on an itinerary, and letting the AI suggest new places to visit next.

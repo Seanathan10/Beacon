@@ -1,8 +1,32 @@
-# Beacon — Current-State Architecture
+# Beacon — Architecture Snapshot (as of 2026-07-02, before the refactor)
+
+> ## ⚠️ Historical document — do not use it as a description of the current code
+> This is a **snapshot of the codebase on 2026-07-02** (commit `20bd4fb`), written *before* the
+> refactor that followed on 2026-07-03 (`436c6fa` … `bb51d87`). Several of its central findings are
+> **no longer true**:
+>
+> - "No repository layer / raw SQL in route handlers" → `Backend/repositories/` now has 14 repositories
+>   and no route or service runs raw SQL.
+> - "No API client, no auth context, raw `fetch()` in ~28 files" → `Frontend/src/lib/api.ts`,
+>   `src/services/*` (13 modules) and `context/AuthContext.tsx` exist; 7 files still call `fetch` directly.
+> - Line numbers, file sizes, test-file counts and the `AuthHook.ts` references are out of date
+>   (`AuthHook.ts` is gone; there are now 24 backend test files and 7 frontend tests).
+>
+> Still accurate: the in-memory rate limiter / single-instance assumption, unversioned startup
+> migrations, the denormalised `pin.likes` counter, the god components (`Home`, `TripPlanner`,
+> `DetailedPinModal`), and the SSE trip-planner flow — except that the planner's stages run
+> sequentially, not in the "parallel fan-out" drawn below.
+>
+> **For the current state read [`../architecture.md`](../architecture.md)** (and `CLAUDE.md` if you have it — that file is gitignored, i.e. local-only).
+> Progress against the remediation plan is tracked in [`REMEDIATION.md`](./REMEDIATION.md#status).
+> The body below is kept unchanged as the "before" picture.
+
+---
+
+*Original header:*
 
 > **Audience:** a maintainer inheriting Beacon.
-> **Purpose:** an accurate map of how the system is built *today*, how data flows through it, and an honest Separation-of-Concerns (SoC) assessment.
-> **Method:** every claim below is grounded in the source tree (file:line citations), not in the pre-existing `CLAUDE.md`, which has drifted from the code.
+> **Purpose:** an accurate map of how the system was built, how data flowed through it, and an honest Separation-of-Concerns (SoC) assessment.
 >
 > Companion document: [`REMEDIATION.md`](./REMEDIATION.md) — the recommended end-state and a phased path to get there.
 

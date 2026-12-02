@@ -1,261 +1,106 @@
 # Beacon — Copilot Instructions
 
-## Project Overview
+Beacon is a sustainable travel and local-discovery app: a map where users drop pins for local places
+(with photos, tags, likes, comments, bookmarks), plus an AI trip planner that compares flight / train /
+drive options by carbon footprint and generates a Gemini itinerary. pnpm monorepo with two packages.
 
-**Beacon** is a sustainable travel planning and local discovery platform designed to help users discover and share local attractions, plan eco-friendly trips, and support small businesses and independent venues over corporate chains.
+- **Frontend/** — React 19, Vite 7, TypeScript, Tailwind CSS 4, React Router 7, Mapbox GL (`react-map-gl`)
+- **Backend/** — Express 5, TypeScript run with `tsx`, built-in `node:sqlite` (`DatabaseSync`), JWT + bcrypt,
+  Google GenAI SDK
+- Needs pnpm 9 and Node 22.13+ (unflagged `node:sqlite`).
 
-### Key Features
+First-time setup, env vars and the database bootstrap (`Backend/database/create.sh`, required on a fresh
+clone) are in the root `README.md`. Diagrams are in `architecture.md`.
 
-- **Interactive Map Interface** — Explore a world map with pins representing local points of interest (small businesses, attractions, cafés, farmer's markets, etc.)
-- **Local Discovery** — Browse, comment on, like, and bookmark local attractions near your location
-- **Community Contributions** — Users can create new pins with descriptions, images, and details that are visible to the entire community
-- **Heatmap Visualization** — Zoom out to see a heatmap showing popular hotspots and attraction density by area
-- **AI-Powered Trip Planner** — Plan trips between cities/countries with AI assistance that:
-  - Suggests low-carbon transportation methods (flights, trains, buses)
-  - Creates day-by-day itineraries
-  - Calculates carbon savings vs. traditional transportation
-  - Suggests local attractions at destinations
-- **Community Posts** — Share and engage with travel stories, tips, and recommendations
+## Commands
 
-### Tech Stack
-
-- **Frontend:** React 19, TypeScript, Vite, Mapbox GL, Tailwind CSS, React Router 7
-- **Backend:** Express 5, TypeScript, Node.js
-- **Database:** SQLite3 (serverless, file-based)
-- **APIs Used:** Mapbox (location, mapping), Google Gemini 2.0 Flash (AI trip planning), LocationIQ (geocoding)
-- **Package Manager:** pnpm 9 (monorepo workspace)
-
----
-
-## How It Works
-
-This is a monorepo containing a React + Vite frontend, Express + Node.js backend, and SQLite database.
-
-## Build, Test, and Lint Commands
-
-### Frontend (React + Vite)
 ```bash
-cd Frontend
+pnpm dev                      # root: backend :3000 + frontend :5173 in parallel
+pnpm build                    # root: production build of the frontend
+pnpm start                    # root: start the backend
 
-# Development (runs on http://localhost:5173, proxies /api to backend)
-pnpm dev
-
-# Production build
-pnpm build
-
-# Preview production build locally
-pnpm preview
-
-# Lint
-pnpm lint
-pnpm lint:fix
-```
-
-### Backend (Express + TypeScript)
-```bash
 cd Backend
+pnpm test                     # Jest (scripts/run-jest.mjs adds --experimental-vm-modules)
+pnpm test -- auth.test.ts     # a single file (extra args go straight to Jest)
+pnpm test:logs                # show console output (TEST_LOGS=1)
+pnpm typecheck && pnpm lint
 
-# Development (runs on http://localhost:3000)
-pnpm dev
-
-# Production start
-pnpm start
-
-# Tests (full suite)
-pnpm test
-
-# Tests with logs visible (default suppresses logs)
-pnpm test:logs
-
-# Tests in watch mode (re-runs on file changes)
-pnpm test:watch
-
-# Single test file: pnpm test -- <pattern>, e.g.
-pnpm test -- auth.test.ts
-
-# Lint
-pnpm lint
-pnpm lint:fix
+cd Frontend
+pnpm test                     # Vitest (jsdom)
+pnpm typecheck && pnpm lint   # lint also scans the vendored public/s.js and reports errors there
 ```
 
-### Root
-```bash
-# Start both backend and frontend in parallel
-pnpm dev
+## Architecture and conventions
 
-# Build frontend only
-pnpm build
+**Backend layering:** `routes/` (HTTP: parse, validate, respond) → `repositories/` (all SQL, one per
+aggregate) → `database/db.ts` (`query()`, `transaction()`, `updateById()`). `services/` holds the external
+API clients (Gemini, Amadeus, Google Routes/Places) plus `challenges` and `notifications`.
+`utils/` has pure helpers (carbon math, `sanitize`, `visibility`, `ownership`, `pagination`).
 
-# Start backend only (production mode)
-pnpm start
-```
+- **No raw SQL in routes or services** — add a repository function. Use `?` placeholders.
+- **Every new route needs an entry in `Backend/openapi.yml`**: `express-openapi-validator` rejects
+  unspecced paths before your handler runs. Register routes in `Backend/index.ts`; keep static
+  sub-paths (e.g. `/api/pins/trending`) above param routes (`/api/pins/:id`).
+- **Auth:** an httpOnly `accessToken` cookie (SameSite=strict, 1 h), with `Authorization: Bearer <jwt>`
+  as a fallback. `auth.check` rejects anonymous callers, `auth.optional` just populates `req.user`.
+  Nearly every `/api/*` route uses `auth.check`.
+- **Authorisation:** compare the resource owner with `req.user.id` via `isOwner()` from
+  `utils/ownership.ts`; keep the 404-vs-403 decision in the handler.
+- **Input:** strip HTML with `stripHtml()` and check URLs with `isValidUrl()` (`utils/sanitize.ts`);
+  profile visibility goes through `utils/visibility.ts` (`visibilityFilter()` in SQL). There is no
+  DOMPurify — the frontend renders markdown with `rehype-sanitize`.
+- **Responses:** JSON. Creates return 201. Error bodies are `{ message }` in most modules and
+  `{ error }` in `pins`, `pinStatus`, `search`, `share` and `trip` (the global error handler sends
+  both); deletes return 200 with a message in some modules and 204 in `bookmarks` — follow the module
+  you are editing. 429s carry `Retry-After`.
+- **Rate limits** (in-memory, `Backend/index.ts`): auth 10/15 min, trip planning 20/min, writes 120/min,
+  share 100/min.
+- **Outbound HTTP** from the backend should use `utils/fetchWithTimeout.ts`.
 
-## High-Level Architecture
+**Frontend layering:** `pages/` and `components/` call `services/*` (13 typed modules), which call
+`lib/api.ts` (base URL, `credentials: "include"`, JSON, `ApiError`). Don't add bare `fetch()` calls. Read
+auth state with `useAuth()` from `context/AuthContext` (it mirrors `isLoggedIn` / `userEmail` / `userId`
+into localStorage; the JWT itself is only in the cookie). The `@` import alias maps to `src/`; the
+backend uses relative imports. Modals are controlled by parent state. Routes live in `src/main.tsx`
+(`App.tsx` is an empty stub).
 
-### Project Structure
-- **Frontend/** — React 19 + TypeScript + Vite + Mapbox GL
-- **Backend/** — Express 5 + TypeScript + SQLite3
-- **GeoData/** — Geospatial data assets
-- **database_backup/** — Database snapshots
+**TypeScript:** ESM everywhere, `strict: true` in both packages.
 
-### Frontend Key Directories
-- **src/pages/** — Route pages (Home, Landing, Login, PostsPage, PublicCollection, SharedItinerary, AuthHook, etc.)
-- **src/components/** — Reusable React components (Map integration, modals, UI)
-- **src/utils/** — Helper functions (geocoding, theme)
-- **src/types/** — TypeScript type definitions
-- **src/assets/** — Static assets
-- **constants.ts** — API URL configuration with environment detection
+## Testing
 
-### Backend Key Directories
-- **routes/** — API endpoints (auth, pins, posts, comments, likes, bookmarks, pinStatus, search, trip, share)
-- **services/** — Business logic utilities (AI, Amadeus, Google Routes, hotels)
-- **database/** — SQLite schema and migrations
-- **tests/** — Jest test suite with setup helpers (14 test files)
-- **types/** — Shared TypeScript definitions
-- **utils/** — Utility functions (carbon, geocoding)
+- Backend: Jest + ts-jest (ESM), supertest. `tests/setup.ts` loads `database/create.sql` and **drops and
+  recreates every table before each test** in an in-memory DB, so tests start clean and run against the
+  production schema. Helpers in `tests/helpers/testApp.ts`: `createTestApp()`, `createTestUser()`
+  (returns `{ token, userId, email }`), `createTestPin()`, `createTestComment()`, `createTestPost()`.
+  Console output is suppressed unless `TEST_LOGS=1`. `trip.test.ts` mocks the external services.
+- Frontend: Vitest + Testing Library; only `AuthContext` and `lib/api` are covered (7 tests).
 
-### Development Environment Setup
-The application automatically switches between local and production backends:
-- **Development** (`pnpm dev`): Uses `http://localhost:3000` via Vite proxy
-- **Production** (`pnpm build`): Uses `https://api.beaconapp.live`
-
-**Frontend environment files:**
-- `.env` — Base configuration (committed)
-- `.env.development` — Dev overrides (committed, `VITE_API_BASE=""` for proxy)
-- `.env.production` — Production overrides (committed, `VITE_API_BASE=https://api.beaconapp.live`)
-- `.env.local` — Local secrets (gitignored, for personal API keys)
-
-**Backend environment:**
-- Requires `SECRET` env var (JWT secret) at startup — process exits if missing
-- Uses SQLite database in `database/` directory
-
-### API Architecture
-- **OpenAPI spec:** `Backend/openapi.yml` — single source of truth for endpoints
-- **Request validation:** Express OpenAPI validator enforces schema compliance
-- **Rate limiting:** Per-user (20 req/min) on trip/AI endpoints to prevent quota exhaustion
-- **CORS:** Whitelist-based (backend, Vercel deployments, localhost dev)
-- **JWT auth:** Bearer token in `Authorization` header, validated by middleware
-
-### Database
-- **SQLite3** — serverless, file-based
-- **Schema:** `Backend/database/create.sql` (12 tables)
-- **Cascade deletes:** Comments, likes, bookmarks, and reactions cascade when their parent is deleted
-- **Foreign keys:** 18 relationships for referential integrity and cascade behavior
-- **Junction tables:** `post_upvote`, `likes`, `bookmark`, `comment_reaction` for deduplication and relationships
-
-## Key Conventions
-
-### TypeScript & Typing
-- **ESM modules** in both frontend and backend
-- **Strict mode:** No implicit `any`
-- **Relative imports OK** but no path aliases in backend (only frontend has `@` alias to `src/`)
-
-### API Design
-- **RESTful endpoints** — POST for mutations, GET for reads
-- **Request body:** Data passed in JSON body, not URL params
-- **Responses:**
-  - 2xx on success (200 for updates, 201 for creation, 204 for deletes)
-  - 4xx on client error (400 invalid, 401 auth, 403 forbidden, 404 not found, 409 conflict)
-  - 5xx on server error
-  - `Retry-After` header on 429 rate limit
-  - `{ message: "..." }` JSON format for errors
-- **Error messages:** Wrapped in `{ message: "..." }` JSON
-
-### Backend Route Handlers
-Pattern observed across all route files:
-```typescript
-// Handler function with typed params
-export async function handler(req: Request, res: Response): Promise<void>
-
-// Always respond to every path (no missed cases)
-res.status(200).json({ data })  // or .send() for non-JSON
-res.status(400).json({ message: "..." })
-```
-
-### Security Patterns
-- **IDOR prevention:** Always check `req.user?.id` against resource owner before updating/deleting
-- **No direct input to SQL:** Use parameterized queries (db library handles this)
-- **JWT validation:** Middleware validates `Bearer <token>` format before route handler
-- **Secrets in env vars:** Never hardcode API keys; use `.env.local` (gitignored)
-- **Input sanitization:** Use dompurify for user content in posts/comments
-
-### Frontend Component Patterns
-- **React Router 7** for navigation (`<NavLink>`, `useNavigate()`)
-- **Mapbox GL** for map rendering (use `react-map-gl` wrapper)
-- **Modals:** Controlled via state (e.g., `<AuthModal isOpen={...} onClose={...} />`)
-- **API calls:** Fetch from `BASE_API_URL` constant, handle errors explicitly
-- **Local storage:** Store auth tokens (`accessToken`, `userId`, `userEmail`)
-
-### Testing Conventions
-- **Jest** with `ts-jest` preset
-- **Test files:** `Backend/tests/*.test.ts` (convention: match route file name)
-- **Test DB:** In-memory SQLite, created fresh per test suite
-- **Helper utilities:** `Backend/tests/helpers/testApp.ts` provides `createTestApp()` and `createTestUser()`
-- **Test logs:** Suppressed by default; enable with `TEST_LOGS=1 pnpm test:logs`
-- **Supertest:** Use for HTTP assertions on the Express app
-- **Setup file:** `Backend/tests/setup.ts` runs before all tests, initializes test DB
-
-Example test structure:
 ```typescript
 import request from 'supertest';
-import { createTestApp } from './helpers/testApp';
+import { createTestApp, createTestUser } from './helpers/testApp';
 
 let app: any;
-beforeAll(async () => {
-  app = await createTestApp();
-});
+beforeAll(async () => { app = await createTestApp(); });
 
-describe('Endpoint Name', () => {
-  it('should return 200 on success', async () => {
-    const response = await request(app).post('/api/endpoint').send({...});
-    expect(response.status).toBe(200);
-  });
+it('creates a pin', async () => {
+  const { token } = await createTestUser();
+  const res = await request(app)
+    .post('/api/pins')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ latitude: 37.77, longitude: -122.42, title: 'Cafe' });
+  expect(res.status).toBe(201);
 });
 ```
 
-### Common Bug Patterns (Fixed in Recent Changes)
-- **Stale denormalized columns:** Always derive counts from junction tables (e.g., upvotes from `post_upvote`)
-- **Missing auth checks:** Verify `req.user?.id` matches resource owner
-- **Type coercion:** Use `===` not `==` for comparisons
-- **Console leaks:** No Node.js `console` imports in browser code
-- **Unused imports:** Clean up before commit
-- **CORS issues in dev:** Frontend proxy (`/api` → `http://localhost:3000`) handles this
+## Known limitations
 
-### Linting & Code Quality
-- **ESLint:** Configured in both frontend and backend
-- **No path imports in backend:** Avoid complex module resolution; use relative paths
-- **Auto-fix:** Run `pnpm lint:fix` to resolve most issues automatically
-- **Pre-commit:** Hook up linting in CI/CD if needed (not currently configured locally)
+- The in-memory rate limiter and token denylist reset on restart and assume a single backend instance.
+- `GEMINI_MODEL` in `Backend/services/ai.ts` is `gemini-2.0-flash`, which Google lists as shut down on
+  2026-06-01 — AI endpoints likely fail until it is updated.
+- `Frontend/api/upload.ts` (Vercel function) has no auth or file validation and doesn't run under `pnpm dev`.
+- There is no CI for tests or lint, and no Playwright tests (the MCP server below is only an agent tool).
 
-### Known Limitations & Workarounds
-- **Vite proxy CORS:** Only works in dev (`pnpm dev`). Production builds connect directly to hosted API.
-- **In-memory rate limiter:** Periodic pruning prevents unbounded growth; doesn't persist across server restarts
-- **Test DB:** Each test suite gets a fresh DB; manual cleanup not needed
-- **Mapbox telemetry:** Return `null` (not `{ url: '' }`) in telemetry callback to avoid network errors
+## Playwright MCP
 
-## MCP Integration
-
-### Playwright MCP Server
-This repository is configured with a **Playwright Model Context Protocol (MCP) server** (see `.github/copilot-mcp-config.json`). This extends Copilot CLI capabilities with browser automation features:
-
-**Available capabilities:**
-- **End-to-End Testing** — Write and run E2E tests for the React frontend and user workflows
-- **Visual Testing** — Capture screenshots, validate layouts, test responsive design
-- **Browser Automation** — Navigate pages, interact with form inputs, validate UI state
-- **Accessibility Testing** — Verify keyboard navigation, ARIA attributes, screen reader compatibility
-- **Performance Testing** — Measure page load times, render performance with large datasets (e.g., many pins)
-- **Cross-browser Testing** — Test on Chromium (default), Firefox, or WebKit
-
-**How to use:**
-Ask Copilot CLI to write or run automated browser tests. Examples:
-- "Write an E2E test that logs in and creates a new pin"
-- "Check if the map pins render correctly with 1000 markers"
-- "Automate the full user journey: login → browse pins → add comment → verify it appears"
-- "Take a screenshot of the landing page and validate the hero layout"
-
-**Configuration file:** `.github/copilot-mcp-config.json`
-- Server: Auto-installed `@modelcontextprotocol/server-playwright` via npx
-- Browser: Chromium (headless by default)
-- Environment: Runs in local sandbox; data stays on your machine
-
-For detailed setup info, see `.github/MCP_SETUP.md`.
+The repo configures a Playwright MCP server so an agent can drive a browser against the running app.
+See `.github/MCP_SETUP.md`.

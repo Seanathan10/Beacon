@@ -1,114 +1,82 @@
 # Beacon Frontend
 
-Frontend application for Beacon - a sustainable travel planning and local discovery platform built with React, Vite, and Mapbox.
+The Beacon single-page app: React 19, Vite 7, TypeScript, Tailwind CSS 4, React Router 7 and Mapbox GL
+(via `react-map-gl`). For setup of the whole project (including the database the backend needs) see the
+root [`README.md`](../README.md); system diagrams are in [`../architecture.md`](../architecture.md).
 
 ## Prerequisites
 
-- Node.js 18+
-- pnpm 9+
-- Mapbox account and API tokens
-- LocationIQ API token
+- pnpm 9 and Node 20.19+ / 22.12+ (Vite 7's minimum; the backend needs 22.13+, so use the same Node for both)
+- A Mapbox **public** access token and a LocationIQ token
+- The backend running on `localhost:3000` for any API call to work
 
-## Environment Configuration
+## Environment
 
-The application uses different backend URLs based on the environment:
-
-- **Development**: Uses local backend at `http://localhost:3000` (proxied through Vite dev server)
-- **Production**: Uses hosted backend at `https://api.truthnuke.tech`
-
-### Environment Files
-
-- `.env` - Base configuration (committed, used as fallback)
-- `.env.development` - Development-specific config (committed, no secrets)
-- `.env.production` - Production-specific config (committed, no secrets)
-- `.env.local` - Local overrides (gitignored, for your personal API keys)
-- `.env.example` - Template file showing required variables
-
-### Setup Instructions
-
-1. **Copy the example file**:
-   ```bash
-   cp .env.example .env.local
-   ```
-
-2. **Add your API keys** to `.env.local`:
-   ```env
-   VITE_MAPBOX_SECRET_TOKEN=your_actual_secret_token
-   VITE_MAPBOX_ACCESS_TOKEN=your_actual_access_token
-   VITE_LOCATIONIQ_TOKEN=your_actual_locationiq_token
-   ```
-
-3. **The backend URL is automatically configured**:
-   - Development mode (`pnpm dev`): Uses empty string → proxied to `localhost:3000`
-   - Production mode (`pnpm build`): Uses `https://api.truthnuke.tech`
-
-### How It Works
-
-The backend URL is determined in `constants.ts`:
-- Checks `VITE_API_BASE` environment variable first
-- Falls back to auto-detection based on `import.meta.env.MODE`
-- In development, uses relative URLs that Vite proxies to `localhost:3000`
-- In production, uses the full hosted API URL
-
-## Development
+Variables are read by Vite (`VITE_*` only). Every `.env*` file **except `.env.example` is gitignored** —
+nothing with secrets is committed.
 
 ```bash
-# Install dependencies
-pnpm install
-
-# Start development server (uses localhost:3000 backend)
-pnpm dev
-
-# Open http://localhost:5173
+cp .env.example .env.local   # then fill in your tokens
 ```
 
-**Make sure the backend is running** on `localhost:3000` before starting the frontend dev server.
+| Variable | Used for |
+|----------|----------|
+| `VITE_MAPBOX_ACCESS_TOKEN` | map tiles/styles and the search bar (public token) |
+| `VITE_LOCATIONIQ_TOKEN` | reverse-geocoding the address when a pin is dropped |
+| `VITE_API_BASE` | backend base URL (see below) |
 
-## Building for Production
+**Never put a secret (for example a Mapbox `sk.` token) in a `VITE_*` variable** — Vite inlines every
+`VITE_*` variable the code references into the public bundle. No code reads `VITE_MAPBOX_SECRET_TOKEN`.
+
+### Which backend does it call?
+
+`constants.ts` exports `BASE_API_URL`:
+
+1. If `VITE_API_BASE` is defined (even as an empty string) it is used as-is.
+2. Otherwise `http://localhost:3000` in dev mode and `https://api.beaconapp.live` in a production build.
+
+In dev, leave `VITE_API_BASE` empty: requests like `/api/pins` then go to the Vite dev server, whose
+proxy (`vite.config.ts`) forwards `/api`, `/heartbeat` and `/metrics` to `localhost:3000`. The backend's
+CORS allowlist is an exact list of origins (`localhost:3000`, `localhost:5173`, the `beaconapp.live`
+hosts and `ch2026.vercel.app`) — there is no wildcard for Vercel preview URLs and no `localhost:4173`,
+so mutating requests (`POST`/`PUT`/`PATCH`/`DELETE`) sent from a `pnpm preview` page are rejected by
+the backend's Origin check with a 403.
+
+## Scripts
 
 ```bash
-# Build with production environment (uses hosted API)
-pnpm build
-
-# Preview production build locally
-pnpm preview
+pnpm dev         # Vite dev server on http://localhost:5173
+pnpm build       # production build to dist/
+pnpm preview     # serve dist/ locally (http://localhost:4173)
+pnpm test        # Vitest + jsdom (7 tests: AuthContext and lib/api)
+pnpm typecheck   # tsc --noEmit
+pnpm lint        # ESLint (also lints the vendored public/s.js analytics file, which reports errors)
 ```
 
-## Project Structure
+## Layout
 
 ```
 Frontend/
-├── src/
-│   ├── components/     # React components
-│   ├── pages/          # Page components
-│   ├── utils/          # Utility functions
-│   └── types/          # TypeScript types
-├── constants.ts        # App constants (including API URL config)
-├── .env               # Base environment config
-├── .env.development   # Development environment config
-├── .env.production    # Production environment config
-└── vite.config.ts     # Vite configuration with dev proxy
+├── api/upload.ts       Vercel serverless function: POST /api/upload → Vercel Blob (not part of the Vite app)
+├── constants.ts        BASE_API_URL, Mapbox layer styles, colours
+├── public/s.js         vendored Plausible tracker (loaded from index.html)
+├── vercel.json         /metrics/* rewrite to the backend + SPA catch-all
+└── src/
+    ├── main.tsx        router (createBrowserRouter, lazy routes) — App.tsx is an empty stub
+    ├── pages/          route-level components (Home, PostsPage, MyTrips, UserProfile, …)
+    ├── components/     shared UI and feature panels (TripPlanner, DetailedPinModal, Sidebar, …)
+    ├── services/       typed per-domain API wrappers (13 modules) — what components import
+    ├── lib/            api.ts (fetch wrapper + ApiError), savedPins, trip adapters, cn()
+    ├── context/        AuthContext (isLoggedIn / userEmail / userId, mirrored in localStorage)
+    ├── hooks/          useKeyboardShortcuts
+    ├── utils/          theme, analytics track(), LocationIQ geocoding
+    └── types/
 ```
-
-## Tech Stack
-
-- **React 19** - UI framework
-- **Vite 7** - Build tool and dev server
-- **React Router 7** - Client-side routing
-- **Mapbox GL** - Interactive maps
-- **Tailwind CSS 4** - Styling
-- **TypeScript** - Type safety
-
-## Available Scripts
-
-- `pnpm dev` - Start development server
-- `pnpm build` - Build for production
-- `pnpm preview` - Preview production build locally
-- `pnpm lint` - Run ESLint (if configured)
 
 ## Notes
 
-- API keys should NEVER be committed to git
-- `.env.local` is gitignored to protect your personal tokens
-- The Vite dev server proxy ensures CORS doesn't block local development
-- Production builds use the hosted backend API directly
+- Uploads (`/api/upload`) are served by Vercel, not by Express, so image upload works only on a Vercel
+  deployment (or `vercel dev`), not under plain `pnpm dev`.
+- Auth is an httpOnly cookie set by the backend; the 1-hour session is not refreshed and there is no
+  central 401 handler, so an expired session shows up as failing requests.
+- `src/pages/Login.tsx` and `Registration.tsx` are unrouted dead code — login lives in `AuthModal`.
