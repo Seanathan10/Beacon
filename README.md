@@ -21,7 +21,8 @@ cd Backend/database && sh create.sh && cd ../..
 
 # 2. Configure
 #    Backend/.env       SECRET=<any long random string>   (only required variable)
-#                       optional: GEMINI_API_KEY, GEMINI_MODEL, AMADEUS_CLIENT_ID, AMADEUS_CLIENT_SECRET, GOOGLE_MAPS_API_KEY
+#                       optional: GEMINI_API_KEY, GEMINI_MODEL, AMADEUS_CLIENT_ID, AMADEUS_CLIENT_SECRET, GOOGLE_MAPS_API_KEY,
+#                       CORS_EXTRA_ORIGINS (comma-separated; needed if Vite runs on a port other than 5173)
 cp Frontend/.env.example Frontend/.env.local   # then fill in the Mapbox + LocationIQ tokens
 
 # 3. Run both services (backend :3000, frontend :5173)

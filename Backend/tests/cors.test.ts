@@ -7,6 +7,9 @@
 import request from 'supertest';
 import { createTestApp } from './helpers/testApp';
 
+// Read when index.ts loads, so it must be set before createTestApp() imports the app.
+process.env.CORS_EXTRA_ORIGINS = 'http://localhost:5199, https://preview.example';
+
 let app: any;
 
 beforeAll(async () => {
@@ -91,6 +94,24 @@ describe('CORS', () => {
         .set('Access-Control-Request-Method', 'DELETE');
 
       expect(response.status).toBe(204);
+    });
+  });
+
+  describe('CORS_EXTRA_ORIGINS', () => {
+    it('should allow listed extra origins (whitespace trimmed) for reads and writes', async () => {
+      for (const origin of ['http://localhost:5199', 'https://preview.example']) {
+        const read = await request(app).get('/heartbeat').set('Origin', origin);
+        expect(read.headers['access-control-allow-origin']).toBe(origin);
+
+        // The CSRF origin guard uses the same allowlist, so logins from the extra origin are not 403'd.
+        const write = await request(app).post('/api/logout').set('Origin', origin);
+        expect(write.status).toBe(200);
+      }
+    });
+
+    it('should still block origins that are not listed', async () => {
+      const write = await request(app).post('/api/logout').set('Origin', 'http://localhost:5175');
+      expect(write.status).toBe(403);
     });
   });
 
