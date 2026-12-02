@@ -142,6 +142,9 @@ function getClusterExpansionZoom(
 	});
 }
 
+/** Pin-to-top distance that keeps a pin popup (~330px tall) clear of the top toolbar. */
+const POPUP_CLEARANCE_PX = 420;
+
 function HomePage() {
 	useEffect(() => {
 		const heartbeat = async () => {
@@ -563,6 +566,13 @@ function HomePage() {
 				tags: feature.properties?.tags,
 				userStatus: feature.properties?.userStatus || null,
 			});
+
+			// The popup (up to ~330px tall) opens above its pin and Mapbox won't avoid our top toolbar, so a pin
+			// near the top leaves the popup's × hidden or off-screen. Pan the pin down until the popup clears it.
+			const map = e.target;
+			const clearance = Math.min(POPUP_CLEARANCE_PX, map.getContainer().clientHeight - 40);
+			const { y } = map.project(coords);
+			if (y < clearance) map.panBy([0, y - clearance]);
 
 			setPinData(null); // Close any existing pin
 			return;
