@@ -37,7 +37,7 @@ graph TB
     end
 
     subgraph Ext["External APIs"]
-        Gemini["Gemini (model pinned in ai.ts:<br/>gemini-2.0-flash)<br/>itineraries · trip Q and A"]
+        Gemini["Gemini (GEMINI_MODEL env,<br/>default gemini-3.5-flash)<br/>itineraries · trip Q and A"]
         Amadeus["Amadeus — test environment<br/>flights (IATA codes from a local table)"]
         GRoutes["Google Routes<br/>transit · driving"]
         GPlaces["Google Places<br/>eco-hotel search"]

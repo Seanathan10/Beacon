@@ -95,8 +95,8 @@ it('creates a pin', async () => {
 ## Known limitations
 
 - The in-memory rate limiter and token denylist reset on restart and assume a single backend instance.
-- `GEMINI_MODEL` in `Backend/services/ai.ts` is `gemini-2.0-flash`, which Google lists as shut down on
-  2026-06-01 — AI endpoints likely fail until it is updated.
+- The Gemini model comes from the `GEMINI_MODEL` env var (default `gemini-3.5-flash`, `Backend/services/ai.ts`).
+  `gemini-2.0-flash` was retired and returns 404; Google keeps retiring names, so expect to bump it again.
 - `Frontend/api/upload.ts` (Vercel function) has no auth or file validation and doesn't run under `pnpm dev`.
 - There is no CI for tests or lint, and no Playwright tests (the MCP server below is only an agent tool).
 

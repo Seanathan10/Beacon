@@ -5,7 +5,8 @@
 
 import { GoogleGenAI } from "@google/genai";
 
-const GEMINI_MODEL = "gemini-2.0-flash";
+// Override with GEMINI_MODEL; Google retires model names (gemini-2.0-flash now returns 404).
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash";
 
 // Lazy initialization - allow module to load even without API key
 let ai: GoogleGenAI | null = null;

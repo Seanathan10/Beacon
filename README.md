@@ -21,7 +21,7 @@ cd Backend/database && sh create.sh && cd ../..
 
 # 2. Configure
 #    Backend/.env       SECRET=<any long random string>   (only required variable)
-#                       optional: GEMINI_API_KEY, AMADEUS_CLIENT_ID, AMADEUS_CLIENT_SECRET, GOOGLE_MAPS_API_KEY
+#                       optional: GEMINI_API_KEY, GEMINI_MODEL, AMADEUS_CLIENT_ID, AMADEUS_CLIENT_SECRET, GOOGLE_MAPS_API_KEY
 cp Frontend/.env.example Frontend/.env.local   # then fill in the Mapbox + LocationIQ tokens
 
 # 3. Run both services (backend :3000, frontend :5173)
@@ -63,8 +63,8 @@ frontend is served by Vercel (or `vercel dev`), not under plain `pnpm dev`.
 
 ## Things to know
 
-- **Gemini model**: `Backend/services/ai.ts` pins `gemini-2.0-flash`; Google lists that model's shutdown
-  as 2026-06-01, so AI features likely fail until the model name is updated.
+- **Gemini model**: `Backend/services/ai.ts` defaults to `gemini-3.5-flash`; set `GEMINI_MODEL` to override.
+  `gemini-2.0-flash` has been retired (the API returns 404), so expect to update this name again someday.
 - **Flights** come from Amadeus's *test* environment, and city → airport mapping is a hard-coded table.
 - **`/api/upload` has no authentication or file validation** (see `architecture.md`).
 - `Frontend/src/pages/Login.tsx` and `Registration.tsx` are unrouted dead code; login happens in `AuthModal`.
